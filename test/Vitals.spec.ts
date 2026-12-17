@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryStorage, Vitals, type VitalsStorage } from '../src/index.js';
+
+const QUERY = { type: 'slow_request', orderBy: 'count', limit: 10 } as const;
+
+describe('Vitals', () => {
+  let storage: VitalsStorage;
+  let vitals: Vitals;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 17, 12, 0, 30) });
+    storage = memoryStorage();
+    vitals = new Vitals({ storage });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ölçümleri toplar; yazılana kadar okunmaz', async () => {
+    vitals.record('slow_request', 'GET /recipes', 1_200);
+    vitals.record('slow_request', 'GET /recipes', 4_000);
+    expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
+
+    await vitals.flush();
+
+    expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([
+      { key: 'GET /recipes', count: 2, sum: 5_200, max: 4_000, average: 2_600, lastAt: Date.now() },
+    ]);
+  });
+
+  it('yazılan ölçümü ikinci kez yazmaz', async () => {
+    vitals.record('exception', 'TypeError');
+    await vitals.flush();
+    await vitals.flush();
+
+    expect(await vitals.top({ ...QUERY, type: 'exception', window: '1h' })).toMatchObject([
+      { count: 1, sum: 0 },
+    ]);
+  });
+
+  it.each([
+    ['1h', 59, 61],
+    ['6h', 5 * 60 + 53, 6 * 60 + 1],
+    ['24h', 23 * 60 + 35, 24 * 60 + 1],
+    ['7d', 7 * 24 * 60 - 169, 7 * 24 * 60 + 1],
+  ] as const)(
+    '%s seçilince yalnız o süredeki ölçüm görünür',
+    async (window, insideMinutes, outsideMinutes) => {
+      vitals.record('slow_request', 'GET /recipes', 1_200);
+      await vitals.flush();
+      const recordedAt = Date.now();
+
+      vi.setSystemTime(recordedAt + insideMinutes * 60_000);
+      expect(await vitals.top({ ...QUERY, window })).toHaveLength(1);
+
+      vi.setSystemTime(recordedAt + outsideMinutes * 60_000);
+      expect(await vitals.top({ ...QUERY, window })).toEqual([]);
+    },
+  );
+
+  it('yazma arasında dakika değişirse iki dilimi ayırır, uzun sürede birleştirir', async () => {
+    vitals.record('queue_done', 'mail', 10);
+    vi.advanceTimersByTime(60_000);
+    vitals.record('queue_done', 'mail', 20);
+    await vitals.flush();
+
+    const series = { type: 'queue_done', keys: ['mail'] };
+    expect((await vitals.series({ ...series, window: '1h' })).map(({ sum }) => sum)).toEqual([10, 20]);
+    expect((await vitals.series({ ...series, window: '7d' })).map(({ sum }) => sum)).toEqual([30]);
+  });
+
+  it('süresi dolanı siler, hâlâ seçilebilen süreyi bırakır', async () => {
+    vitals.record('slow_request', 'GET /recipes', 1_200);
+    await vitals.flush();
+    const recordedAt = Date.now();
+
+    vi.setSystemTime(recordedAt + 2 * 60 * 60_000);
+    await vitals.trim();
+    expect(await vitals.top({ ...QUERY, window: '24h' })).toHaveLength(1);
+
+    // Silindiği, saat geri alınınca da görünmemesinden anlaşılır.
+    vi.setSystemTime(recordedAt);
+    expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
+
+    vi.setSystemTime(recordedAt + 8 * 24 * 60 * 60_000);
+    await vitals.trim();
+    vi.setSystemTime(recordedAt);
+    expect(await vitals.top({ ...QUERY, window: '7d' })).toEqual([]);
+  });
+
+  it('bellek dolunca yeni anahtarı sayıp atar, bilineni toplamaya devam eder', async () => {
+    vitals = new Vitals({ storage, maxBufferedKeys: 2 });
+
+    for (const key of ['a', 'b', 'c', 'd', 'a']) {
+      vitals.record('slow_request', key, 1);
+    }
+
+    expect(await vitals.flush()).toBe(2);
+    expect((await vitals.top({ ...QUERY, window: '1h' })).map(({ key, count }) => [key, count])).toEqual([
+      ['a', 2],
+      ['b', 1],
+    ]);
+
+    vitals.record('slow_request', 'c', 1);
+    expect(await vitals.flush()).toBe(0);
+  });
+
+  it('sayı olmayan ya da sonsuz süreyi saymaz', async () => {
+    vitals.record('slow_request', 'GET /recipes', Number.NaN);
+    vitals.record('slow_request', 'GET /recipes', Number.POSITIVE_INFINITY);
+    await vitals.flush();
+
+    expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
+  });
+
+  it('çok uzun anahtarı keser', async () => {
+    vitals.record('slow_query', 'x'.repeat(4_001), 1);
+    await vitals.flush();
+
+    const [row] = await vitals.top({ ...QUERY, type: 'slow_query', window: '1h' });
+    expect(row?.key).toHaveLength(4_000);
+  });
+
+  it('kapalıyken ölçmez ama eski ölçümleri okur', async () => {
+    vitals.record('slow_request', 'GET /recipes', 1_200);
+    await vitals.flush();
+
+    const disabled = new Vitals({ storage, enabled: false });
+    disabled.record('slow_request', 'GET /orders', 1_200);
+    await disabled.flush();
+
+    expect((await disabled.top({ ...QUERY, window: '1h' })).map(({ key }) => key)).toEqual(['GET /recipes']);
+  });
+});
