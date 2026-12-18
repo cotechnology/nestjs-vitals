@@ -2,6 +2,8 @@ export { memoryStorage } from './memoryStorage.js';
 export { postgresSchema, postgresStorage, type PostgresStorageOptions } from './postgresStorage.js';
 export {
   DEFAULT_SLOW_AFTER_MS,
+  ERROR,
+  EVENT_LOOP_DELAY,
   FAILED_JOB,
   JOB,
   SLOW_JOB,
@@ -11,6 +13,8 @@ export {
   SLOW_USER_REQUEST,
   USER_REQUEST,
 } from './recorders/measurements.js';
+export { recordError } from './recorders/recordError.js';
+export { type EventLoopRecorderOptions, recordEventLoop } from './recorders/recordEventLoop.js';
 export { type JobRecorderOptions, recordJobs } from './recorders/recordJobs.js';
 export { type OutgoingRecorderOptions, recordOutgoing } from './recorders/recordOutgoing.js';
 export { type QueryRecorderOptions, recordQueries } from './recorders/recordQueries.js';

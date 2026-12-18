@@ -1,6 +1,5 @@
-import { relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Vitals } from '../Vitals.js';
+import { appFrame } from './appFrame.js';
 import { DEFAULT_SLOW_AFTER_MS, SLOW_QUERY } from './measurements.js';
 import { safely } from './safely.js';
 
@@ -16,7 +15,6 @@ interface FinishedQuery {
 
 /** async çağrılarda ORM'un kendi satırları uygulamanınkini 10 satırlık varsayılanın dışına iter. */
 const STACK_DEPTH = 50;
-const OWN_FOLDER = import.meta.dirname.replace(/[\\/]recorders$/, '');
 
 /** TypeORM dinleyicisi: `dataSource.subscribers.push(recordQueries(vitals))`. */
 export function recordQueries(
@@ -42,20 +40,8 @@ function withoutLists(sql: string): string {
 function callerFile(): string {
   const depth = Error.stackTraceLimit;
   Error.stackTraceLimit = STACK_DEPTH;
-  const lines = new Error().stack?.split('\n').slice(1) ?? [];
+  const { stack } = new Error();
   Error.stackTraceLimit = depth;
 
-  for (const line of lines) {
-    const location = /(?:\(|at (?:async )?)([^()]+):\d+:\d+\)?$/.exec(line)?.[1];
-
-    if (location && !/node_modules|^node:/.test(location)) {
-      const file = location.startsWith('file:') ? fileURLToPath(location) : location;
-
-      if (!file.startsWith(OWN_FOLDER)) {
-        return relative(process.cwd(), file);
-      }
-    }
-  }
-
-  return '';
+  return appFrame(stack)?.file ?? '';
 }

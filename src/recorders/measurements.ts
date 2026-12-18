@@ -14,5 +14,9 @@ export const JOB = 'job';
 export const FAILED_JOB = 'failed_job';
 /** Başka sisteme atılan istek. Anahtar: `GET https://api.example.com/orders/:id`. Değer: milisaniye. */
 export const SLOW_OUTGOING = 'slow_outgoing';
+/** Beklenmeyen hata. Anahtarın ilk satırı hatanın adı, ikincisi fırladığı dosya ve satır (bulunamazsa boş). Değeri yoktur. */
+export const ERROR = 'error';
+/** Sürecin takılması. Anahtar: sürecin adı. Değer: ölçüm aralığındaki en uzun takılmanın milisaniyesi. */
+export const EVENT_LOOP_DELAY = 'event_loop_delay';
 
 export const DEFAULT_SLOW_AFTER_MS = 1_000;

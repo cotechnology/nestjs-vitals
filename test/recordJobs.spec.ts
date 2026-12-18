@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FAILED_JOB, JOB, memoryStorage, recordJobs, SLOW_JOB, Vitals } from '../src/index.js';
+import { ERROR, FAILED_JOB, JOB, memoryStorage, recordJobs, SLOW_JOB, Vitals } from '../src/index.js';
 
 const STARTED = Date.UTC(2026, 11, 17, 10);
 
@@ -61,6 +61,20 @@ describe('recordJobs', () => {
 
     expect(await read(vitals, FAILED_JOB)).toEqual([['exports', 1, 30]]);
     expect(await read(vitals, SLOW_JOB)).toEqual([]);
+  });
+
+  it('hata veren her denemeyi hatalara sayar; iş bulunamasa da', async () => {
+    const { vitals, jobs } = open();
+    const failure = () => new RangeError('kaynak yanıt vermedi');
+    jobs.failed(job(null), failure());
+    jobs.failed(job(30), failure());
+    jobs.failed(undefined, failure());
+    jobs.failed(job(30));
+
+    expect(await read(vitals, ERROR)).toEqual([
+      [expect.stringMatching(/^RangeError\ntest[\\/]recordJobs\.spec\.ts:\d+$/), 3, 0],
+    ]);
+    expect(await read(vitals, FAILED_JOB)).toEqual([['exports', 2, 30]]);
   });
 
   it('başlangıcı bilinmeyen işi sıfır süreyle sayar, eşiği kendi ayarından alır', async () => {
