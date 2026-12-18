@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Vitals } from '../Vitals.js';
-import { DEFAULT_SLOW_AFTER_MS, SLOW_REQUEST, USER_REQUEST } from './measurements.js';
+import { DEFAULT_SLOW_AFTER_MS, SLOW_REQUEST, SLOW_USER_REQUEST, USER_REQUEST } from './measurements.js';
 import { safely } from './safely.js';
 
 export interface RequestRecorderOptions<Request> {
@@ -24,8 +24,9 @@ export function recordRequests<Request extends IncomingMessage>(
     }
 
     const duration = performance.now() - startedAt;
+    const isSlow = duration > slowAfterMs;
 
-    if (duration > slowAfterMs) {
+    if (isSlow) {
       vitals.record(SLOW_REQUEST, `${request.method} ${route}`, duration);
     }
 
@@ -33,6 +34,11 @@ export function recordRequests<Request extends IncomingMessage>(
 
     if (user !== undefined) {
       vitals.record(USER_REQUEST, user, duration);
+
+      // Yavaşlığı kimin yaşadığı: en çok istek yapan, en çok bekleyen olmayabilir.
+      if (isSlow) {
+        vitals.record(SLOW_USER_REQUEST, user, duration);
+      }
     }
   });
 

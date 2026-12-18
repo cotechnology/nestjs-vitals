@@ -13,6 +13,7 @@ import {
   recordRequests,
   type RequestRecorderOptions,
   SLOW_REQUEST,
+  SLOW_USER_REQUEST,
   USER_REQUEST,
   Vitals,
 } from '../src/index.js';
@@ -79,6 +80,18 @@ describe('recordRequests', () => {
 
     expect(await read(vitals, SLOW_REQUEST)).toEqual([]);
     expect(await read(vitals, USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
+    expect(await read(vitals, SLOW_USER_REQUEST)).toEqual([]);
+  });
+
+  it('yavaş isteği, yaşayan kişiye de yazar; kişi bilinmiyorsa yazmaz', async () => {
+    const known = await measure(answerAfter(40), { userOf: () => '7' });
+    expect(await read(known, SLOW_USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
+    expect(await read(known, USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
+    server.close();
+
+    const unknown = await measure(answerAfter(40), { userOf: () => undefined });
+    expect(await read(unknown, SLOW_REQUEST)).toHaveLength(1);
+    expect(await read(unknown, SLOW_USER_REQUEST)).toEqual([]);
   });
 
   it('kişiyi istek bittikten sonra okur; oturum ara katmandan sonra açılır', async () => {
