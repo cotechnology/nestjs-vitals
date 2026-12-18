@@ -5,12 +5,14 @@ export {
   FAILED_JOB,
   JOB,
   SLOW_JOB,
+  SLOW_OUTGOING,
   SLOW_QUERY,
   SLOW_REQUEST,
   SLOW_USER_REQUEST,
   USER_REQUEST,
 } from './recorders/measurements.js';
 export { type JobRecorderOptions, recordJobs } from './recorders/recordJobs.js';
+export { type OutgoingRecorderOptions, recordOutgoing } from './recorders/recordOutgoing.js';
 export { type QueryRecorderOptions, recordQueries } from './recorders/recordQueries.js';
 export { recordRequests, type RequestRecorderOptions } from './recorders/recordRequests.js';
 export { Vitals, type VitalsOptions } from './Vitals.js';
