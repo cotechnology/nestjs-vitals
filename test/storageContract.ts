@@ -31,6 +31,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
     it('ölçüm yokken boş döner', async () => {
       expect(await storage.top(TOP)).toEqual([]);
       expect(await storage.series({ ...TOP, keys: ['GET /recipes'] })).toEqual([]);
+      expect(await storage.totals(TOP)).toEqual([]);
       await storage.store([]);
       await storage.trim([]);
       expect(await storage.top(TOP)).toEqual([]);
@@ -113,6 +114,22 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
         { key: 'excel', bucket: NOON, count: 2, sum: 8, max: 6 },
         { key: 'mail', bucket: NOON, count: 1, sum: 5, max: 5 },
         { key: 'mail', bucket: NOON + 120, count: 3, sum: 30, max: 20 },
+      ]);
+    });
+
+    it('toplamda anahtarları birleştirir; başka tür, süre ve eski dilim girmez', async () => {
+      await storage.store([
+        aggregate({ key: 'b', bucket: NOON + 60, count: 4, sum: 40, max: 12 }),
+        aggregate({ key: 'a', count: 1, sum: 5, max: 5 }),
+        aggregate({ key: 'b', count: 2, sum: 30, max: 20 }),
+        aggregate({ key: 'a', bucket: NOON - 60 }),
+        aggregate({ key: 'a', type: 'slow_query' }),
+        aggregate({ key: 'a', bucketSeconds: 360 }),
+      ]);
+
+      expect(await storage.totals(TOP)).toEqual([
+        { bucket: NOON, count: 3, sum: 35, max: 20 },
+        { bucket: NOON + 60, count: 4, sum: 40, max: 12 },
       ]);
     });
 

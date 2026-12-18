@@ -13,6 +13,14 @@ export function bucketOf(milliseconds: number, bucketSeconds: number): number {
   return Math.floor(milliseconds / 1_000 / bucketSeconds) * bucketSeconds;
 }
 
+/** Sürenin bütün dilimlerinin başı, eskiden yeniye. Okunan satırda boş dilim yoktur; ekran buna göre doldurur. */
+export function bucketsOf(window: VitalsWindow, now: number): number[] {
+  const bucketSeconds = WINDOWS[window];
+  const first = firstBucket(now, bucketSeconds);
+
+  return Array.from({ length: BUCKETS_PER_WINDOW }, (_, index) => first + index * bucketSeconds);
+}
+
 /** Sürenin ilk dilimi; son dilim şu an dolmakta olandır. */
 export function firstBucket(now: number, bucketSeconds: number): number {
   return bucketOf(now, bucketSeconds) - (BUCKETS_PER_WINDOW - 1) * bucketSeconds;

@@ -1,5 +1,5 @@
 import { RecordBuffer } from './RecordBuffer.js';
-import type { SeriesRow, TopOrder, TopRow, VitalsStorage } from './VitalsStorage.js';
+import type { SeriesRow, TopOrder, TopRow, TotalsRow, VitalsStorage } from './VitalsStorage.js';
 import { firstBucket, type VitalsWindow, WINDOWS } from './windows.js';
 
 export interface VitalsOptions {
@@ -13,11 +13,12 @@ export interface VitalsOptions {
 
 const DEFAULT_MAX_BUFFERED_KEYS = 5_000;
 
-/** Ölçümün tek kapısı: ölçücüler `record` çağırır, ekran `top` ve `series` okur. */
+/** Ölçümün tek kapısı: ölçücüler `record` çağırır, ekran `top`, `series` ve `totals` okur. */
 export class Vitals {
+  /** Ekran, ölçüm kapalıyken boş listeyi "sorun yok" diye göstermesin. */
+  public readonly enabled: boolean;
   private readonly buffer: RecordBuffer;
   private readonly storage: VitalsStorage;
-  private readonly enabled: boolean;
 
   public constructor(options: VitalsOptions) {
     this.storage = options.storage;
@@ -77,6 +78,10 @@ export class Vitals {
     const { window, ...rest } = query;
 
     return this.storage.series({ ...rest, ...since(window) });
+  }
+
+  public totals({ type, window }: { type: string; window: VitalsWindow }): Promise<TotalsRow[]> {
+    return this.storage.totals({ type, ...since(window) });
   }
 }
 

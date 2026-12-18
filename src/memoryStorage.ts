@@ -55,6 +55,21 @@ export function memoryStorage(): VitalsStorage {
         .map(({ key, bucket, count, sum, max }) => ({ key, bucket, count, sum, max }));
     },
 
+    async totals({ bucketSeconds, from, type }) {
+      const totals = new Map<number, Aggregate>();
+
+      for (const row of rows) {
+        if (row.bucketSeconds === bucketSeconds && row.type === type && row.bucket >= from) {
+          const total = totals.get(row.bucket);
+          totals.set(row.bucket, total ? combine(total, row) : row);
+        }
+      }
+
+      return [...totals.values()]
+        .toSorted((a, b) => a.bucket - b.bucket)
+        .map(({ bucket, count, sum, max }) => ({ bucket, count, sum, max }));
+    },
+
     async trim(expiries) {
       rows = rows.filter(
         (row) =>

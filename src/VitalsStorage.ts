@@ -47,6 +47,14 @@ export interface SeriesRow {
   readonly max: number;
 }
 
+export interface TotalsQuery {
+  readonly bucketSeconds: number;
+  readonly from: number;
+  readonly type: string;
+}
+
+export type TotalsRow = Omit<SeriesRow, 'key'>;
+
 export interface Expiry {
   readonly bucketSeconds: number;
   /** Bundan eski dilimler silinir, epoch saniyesi. */
@@ -69,6 +77,9 @@ export interface VitalsStorage {
 
   /** Anahtara ve zamana göre sıralı; ölçüm olmayan dilim dönmez. */
   series(query: SeriesQuery): Promise<SeriesRow[]>;
+
+  /** Bütün anahtarların dilim dilim toplamı, zamana göre sıralı; ölçüm olmayan dilim dönmez. */
+  totals(query: TotalsQuery): Promise<TotalsRow[]>;
 
   trim(expiries: readonly Expiry[]): Promise<void>;
 }

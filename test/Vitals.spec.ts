@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryStorage, Vitals, type VitalsStorage } from '../src/index.js';
+import { bucketsOf, memoryStorage, Vitals, type VitalsStorage } from '../src/index.js';
 
 const QUERY = { type: 'slow_request', orderBy: 'count', limit: 10 } as const;
 
@@ -68,6 +68,18 @@ describe('Vitals', () => {
     const series = { type: 'queue_done', keys: ['mail'] };
     expect((await vitals.series({ ...series, window: '1h' })).map(({ sum }) => sum)).toEqual([10, 20]);
     expect((await vitals.series({ ...series, window: '7d' })).map(({ sum }) => sum)).toEqual([30]);
+  });
+
+  it('sürenin 60 dilimini eskiden yeniye verir; şimdiki ölçüm sonuncudadır', async () => {
+    vitals.record('slow_request', 'GET /recipes', 1_200);
+    await vitals.flush();
+    const buckets = bucketsOf('24h', Date.now());
+
+    expect(buckets).toHaveLength(60);
+    expect(buckets[1]! - buckets[0]!).toBe(24 * 60);
+    expect(await vitals.totals({ type: 'slow_request', window: '24h' })).toEqual([
+      { bucket: buckets.at(-1), count: 1, sum: 1_200, max: 1_200 },
+    ]);
   });
 
   it('süresi dolanı siler, hâlâ seçilebilen süreyi bırakır', async () => {

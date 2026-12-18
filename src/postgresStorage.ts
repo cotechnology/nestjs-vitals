@@ -1,4 +1,4 @@
-import type { Aggregate, SeriesRow, TopOrder, TopRow, VitalsStorage } from './VitalsStorage.js';
+import type { Aggregate, SeriesRow, TopOrder, TopRow, TotalsRow, VitalsStorage } from './VitalsStorage.js';
 
 /** Tabloyu uygulama kendi migration'ıyla kurar; yetki ve şema onun kararıdır. */
 export const postgresSchema = {
@@ -95,6 +95,18 @@ export function postgresStorage({ query }: PostgresStorageOptions): VitalsStorag
          order by key collate "C", bucket`,
         [bucketSeconds, type, from, keys],
       )) as SeriesRow[];
+    },
+
+    async totals({ bucketSeconds, from, type }) {
+      return (await query(
+        `select extract(epoch from bucket)::float8 as bucket, sum(count)::float8 as count, sum(sum) as sum,
+                max(max) as max
+         from vitals_aggregates
+         where bucket_seconds = $1 and type = $2 and bucket >= to_timestamp($3)
+         group by vitals_aggregates.bucket
+         order by vitals_aggregates.bucket`,
+        [bucketSeconds, type, from],
+      )) as TotalsRow[];
     },
 
     async trim(expiries) {

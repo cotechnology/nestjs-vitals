@@ -18,14 +18,14 @@ export function recordRequests<Request extends IncomingMessage>(
   const measure = safely('A request', (request: Request, response: ServerResponse, startedAt: number) => {
     const route = routeOf(request);
 
-    // Adresi olmayan istek (404) her seferinde yeni bir satır açardı.
-    if (route === undefined) {
+    // Adresi olmayan istek (404) her seferinde yeni bir satır açardı. Sürekli bağlantıyı da kişi değil ekran açar.
+    if (route === undefined || isStream(request, response)) {
       return;
     }
 
     const duration = performance.now() - startedAt;
 
-    if (duration > slowAfterMs && !isStream(response)) {
+    if (duration > slowAfterMs) {
       vitals.record(SLOW_REQUEST, `${request.method} ${route}`, duration);
     }
 
@@ -51,7 +51,12 @@ function routeOf(request: IncomingMessage): string | undefined {
   return typeof route?.path === 'string' ? route.path : undefined;
 }
 
-/** Sunucudan sürekli haber alan bağlantı (SSE) bilerek açık durur. */
-function isStream(response: ServerResponse): boolean {
-  return String(response.getHeader('content-type')).startsWith('text/event-stream');
+/**
+ * Sunucudan sürekli haber alan bağlantı (SSE) bilerek açık durur. NestJS yanıtın türünü `writeHead` ile yazar ve o
+ * değer `getHeader` ile okunamaz; bu yüzden isteğe de bakılır, tarayıcı bu bağlantıyı hep bu başlıkla açar.
+ */
+function isStream(request: IncomingMessage, response: ServerResponse): boolean {
+  return [request.headers.accept, response.getHeader('content-type')].some((type) =>
+    String(type).startsWith('text/event-stream'),
+  );
 }
