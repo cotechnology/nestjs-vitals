@@ -47,6 +47,12 @@ describe('summarize', () => {
     expect(summary.from).toEqual(new Date(Date.UTC(2026, 11, 17, 10, 48)));
   });
 
+  it('returns the threshold the recorders measured with, so the dashboard does not show another one', async () => {
+    vitals = new Vitals({ storage: memoryStorage(), slowAfterMs: 250 });
+
+    expect((await read()).slowAfterMs).toBe(250);
+  });
+
   it('splits the slow ones into their parts; the most often slow is on top and the current measurement is in the last slot', async () => {
     record('slow_request', 'GET /orders/:id', 9_000);
     record('slow_request', 'PUT /counts/:id', 1_200, 2_000);

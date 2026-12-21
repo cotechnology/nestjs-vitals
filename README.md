@@ -12,8 +12,11 @@ The only runtime dependency is `@nestjs/common`.
 
 - Node.js 22 or newer
 - NestJS 12
-- PostgreSQL for storage (an in-memory storage is included for tests)
+- PostgreSQL 12 or newer for storage (an in-memory storage is included for tests)
 - The request recorder and the dashboard are Express middleware
+- The query recorder is for TypeORM and the job recorder for BullMQ. Both are optional; they were tried with TypeORM 1 and BullMQ 6.
+
+The package is ES modules only. A CommonJS application can load it with `require` on Node.js 22.12 or newer.
 
 ## Install
 
@@ -35,6 +38,8 @@ for (const sql of postgresSchema.up) await query(sql);
 // and to undo it
 for (const sql of postgresSchema.down) await query(sql);
 ```
+
+The table is always named `vitals_aggregates`. The package writes the name without a schema, so the table is found through the `search_path` of your connection.
 
 ### 2. Register the module
 
@@ -61,6 +66,10 @@ export class AppModule {}
 
 With `pg` directly: `query: (sql, values) => pool.query(sql, values).then(({ rows }) => rows)`.
 
+With nothing to inject, `VitalsModule.forRoot({ storage })` takes the same options.
+
+Several processes, and several copies of the same process, can write to the same table. Their measurements are added together.
+
 Call `app.enableShutdownHooks()` so the last few seconds are written when the process stops.
 
 ### 3. Add the recorders you need
@@ -72,17 +81,25 @@ Each recorder is independent. `Vitals` is provided globally, so it can be inject
 Add it before any other middleware, otherwise their time is not measured.
 
 ```ts
+import type { IncomingMessage } from 'node:http';
 import { recordRequests, Vitals } from 'nestjs-vitals';
 
+// What your sign-in puts on the request. With Express, extend its `Request` instead.
+interface AppRequest extends IncomingMessage {
+  user?: { id: string; isAdmin: boolean };
+}
+
 app.use(
-  recordRequests(app.get(Vitals), {
-    // optional: who made the request, for the "Users" card
+  recordRequests<AppRequest>(app.get(Vitals), {
+    // optional: who made the request
     userOf: (request) => request.user?.id,
   }),
 );
 ```
 
 Requests are grouped by route pattern (`GET /orders/:id`), never by the real address.
+
+`userOf` is called after the request has finished, so it sees what your sign-in added. Without it the "Users" card stays empty, and so does the number of all requests on the timeline: only requests with a user are counted there.
 
 #### Database queries (TypeORM)
 
@@ -103,7 +120,7 @@ const jobs = recordJobs(vitals);
 worker.on('completed', jobs.completed).on('failed', jobs.failed);
 ```
 
-A job that will be retried is not counted as failed; a job that used up all its attempts is counted once.
+A job that will be retried is not counted as failed; a job that used up all its attempts is counted once. The error of every failing attempt, retried or not, is counted under errors.
 
 #### Outgoing requests made with `fetch`
 
@@ -137,7 +154,9 @@ import { recordEventLoop, Vitals } from 'nestjs-vitals';
 const stop = recordEventLoop(vitals, { name: 'api' }); // one name per kind of process
 ```
 
-Every recorder takes `slowAfterMs` where it applies. The default is 1000 ms.
+Processes with the same name share one row. The longest delay of every 5 seconds is stored as one measurement; `everyMs` changes that interval.
+
+What counts as slow is one value for every recorder: the `slowAfterMs` option of the module, 1000 ms by default. The dashboard shows the same value.
 
 ## The dashboard
 
@@ -148,7 +167,7 @@ import { dashboard, Vitals } from 'nestjs-vitals';
 
 app.use(
   '/vitals',
-  dashboard(app.get(Vitals), {
+  dashboard<AppRequest>(app.get(Vitals), {
     authorize: (request) => request.user?.isAdmin === true,
   }),
 );
@@ -188,12 +207,39 @@ const slowest = await vitals.top({ type: 'slow_report', window: '24h', orderBy: 
 
 Keep the key low in variety: a name or a pattern, not an id. Every distinct key is a row.
 
+### Your own recorder
+
+The built-in recorders use the same `record`. To fill a card of the dashboard from something they do not cover, for example another ORM, record with the card's type and key:
+
+```ts
+import { SLOW_QUERY, Vitals } from 'nestjs-vitals';
+
+if (durationMs > vitals.slowAfterMs) {
+  // the query text with its placeholders, never with its values
+  vitals.record(SLOW_QUERY, `src/orders/OrderRepository.ts\n${sql}`, durationMs);
+}
+```
+
+| Type                | Key                                                       | Value                        |
+| ------------------- | --------------------------------------------------------- | ---------------------------- |
+| `SLOW_REQUEST`      | `GET /orders/:id`                                         | milliseconds                 |
+| `USER_REQUEST`      | the user's id, for every request                          | milliseconds                 |
+| `SLOW_USER_REQUEST` | the user's id, for slow requests only                     | milliseconds                 |
+| `SLOW_QUERY`        | the file, a line break, the SQL; the file may be empty    | milliseconds                 |
+| `SLOW_JOB`          | the queue, a line break, the job's name                   | milliseconds                 |
+| `JOB`               | the queue, for every finished job                         | milliseconds                 |
+| `FAILED_JOB`        | the queue, for a job that used up its attempts            | milliseconds of last attempt |
+| `SLOW_OUTGOING`     | `GET https://api.example.com/orders/:id`                  | milliseconds                 |
+| `ERROR`             | the error's name, a line break, `file:line`; may be empty | none                         |
+| `EVENT_LOOP_DELAY`  | the process name                                          | milliseconds                 |
+
 ## Options
 
 | Option            | Default  | What it does                                                                                           |
 | ----------------- | -------- | ------------------------------------------------------------------------------------------------------ |
 | `storage`         | required | Where measurements are kept: `postgresStorage({ query })` or `memoryStorage()`.                        |
 | `enabled`         | `true`   | `false` measures and writes nothing. Old measurements can still be read.                               |
+| `slowAfterMs`     | `1000`   | Anything that takes longer counts as slow. Use the same value in every process that shares the table.  |
 | `flushEveryMs`    | `5000`   | How often the buffer is written.                                                                       |
 | `maxBufferedKeys` | `5000`   | The most distinct rows kept in memory between two writes. New keys beyond it are dropped and reported. |
 
@@ -207,15 +253,21 @@ If the process is killed, up to 5 seconds of measurements are lost. If the datab
 
 ## Another database
 
-Implement the `VitalsStorage` interface (five methods: `store`, `top`, `series`, `totals`, `trim`) and pass it as `storage`. The shared tests in `test/storageContract.ts` show whether an implementation behaves like the built-in ones.
+Implement the `VitalsStorage` interface (five methods: `store`, `top`, `series`, `totals`, `trim`) and pass it as `storage`. The shared tests in [`test/storageContract.ts`](https://github.com/cotechnology/nestjs-vitals/blob/main/test/storageContract.ts) show whether an implementation behaves like the built-in ones. The file is in the repository, not in the npm package.
 
 ## Limits to know about
 
 - Only `fetch` is measured for outgoing requests. SMTP and database connections are not.
-- A query that fails or times out is not reported by TypeORM, so it does not appear under slow queries.
+- TypeORM reports a query that fails or times out without its duration, so it does not appear under slow queries.
+- A request that matches no route (404) and a server-sent events connection are not recorded.
 - An error that crashes the process is not counted.
 - The time a job waits in the queue is not measured, only the time it runs.
 - The request recorder and the dashboard need Express. Fastify is not supported yet.
+- An application bundled into a single file (webpack, esbuild) is not supported: the package looks for its own folder when it runs, and the dashboard serves its scripts from there.
+
+## Upgrading
+
+While the version is below 1.0, a minor release (0.1 to 0.2) may change the API or the table. `postgresSchema.up` always creates the current table. When a release changes the table, [CHANGELOG.md](CHANGELOG.md) gives the statements to run on an existing one.
 
 ## Development
 

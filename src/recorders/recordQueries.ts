@@ -1,11 +1,7 @@
 import type { Vitals } from '../Vitals.js';
 import { appFrame } from './appFrame.js';
-import { DEFAULT_SLOW_AFTER_MS, SLOW_QUERY } from './measurements.js';
+import { SLOW_QUERY } from './measurements.js';
 import { safely } from './safely.js';
-
-export interface QueryRecorderOptions {
-  readonly slowAfterMs?: number;
-}
 
 /** The fields used from TypeORM's `AfterQueryEvent`; the values (`parameters`) are deliberately not read. */
 interface FinishedQuery {
@@ -17,14 +13,11 @@ interface FinishedQuery {
 const STACK_DEPTH = 50;
 
 /** A TypeORM subscriber: `dataSource.subscribers.push(recordQueries(vitals))`. */
-export function recordQueries(
-  vitals: Vitals,
-  { slowAfterMs = DEFAULT_SLOW_AFTER_MS }: QueryRecorderOptions = {},
-): { afterQuery: (event: FinishedQuery) => void } {
+export function recordQueries(vitals: Vitals): { afterQuery: (event: FinishedQuery) => void } {
   return {
     afterQuery: safely('A query', ({ query, executionTime = 0 }) => {
       // If the measuring's own write slows down, it should not measure itself and add to the load.
-      if (executionTime > slowAfterMs && !query.includes('vitals_aggregates')) {
+      if (executionTime > vitals.slowAfterMs && !query.includes('vitals_aggregates')) {
         vitals.record(SLOW_QUERY, `${callerFile()}\n${withoutLists(query)}`, executionTime);
       }
     }),

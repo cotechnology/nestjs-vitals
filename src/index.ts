@@ -17,9 +17,9 @@ export {
 } from './recorders/measurements.js';
 export { recordError } from './recorders/recordError.js';
 export { type EventLoopRecorderOptions, recordEventLoop } from './recorders/recordEventLoop.js';
-export { type JobRecorderOptions, recordJobs } from './recorders/recordJobs.js';
-export { type OutgoingRecorderOptions, recordOutgoing } from './recorders/recordOutgoing.js';
-export { type QueryRecorderOptions, recordQueries } from './recorders/recordQueries.js';
+export { recordJobs } from './recorders/recordJobs.js';
+export { recordOutgoing } from './recorders/recordOutgoing.js';
+export { recordQueries } from './recorders/recordQueries.js';
 export { recordRequests, type RequestRecorderOptions } from './recorders/recordRequests.js';
 export {
   type ErrorSummary,

@@ -36,9 +36,10 @@ describe('recordRequests', () => {
     handle: (request: RoutedRequest, response: ServerResponse) => void,
     options: RequestRecorderOptions<RoutedRequest> = {},
     giveUpAfterMs?: number,
+    slowAfterMs = SLOW_AFTER_MS,
   ): Promise<Vitals> {
-    const vitals = new Vitals({ storage: memoryStorage() });
-    const record = recordRequests<RoutedRequest>(vitals, { slowAfterMs: SLOW_AFTER_MS, ...options });
+    const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs });
+    const record = recordRequests<RoutedRequest>(vitals, options);
     const closed = Promise.withResolvers<void>();
     server = createServer((request, response) => {
       record(request, response, () => handle(request, response));
@@ -76,7 +77,7 @@ describe('recordRequests', () => {
   });
 
   it('does not count a fast request as slow but records it for the user', async () => {
-    const vitals = await measure(answerAfter(0), { slowAfterMs: 5_000, userOf: () => '7' });
+    const vitals = await measure(answerAfter(0), { userOf: () => '7' }, undefined, 5_000);
 
     expect(await read(vitals, SLOW_REQUEST)).toEqual([]);
     expect(await read(vitals, USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);

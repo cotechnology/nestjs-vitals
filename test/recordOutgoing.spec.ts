@@ -18,8 +18,8 @@ describe('recordOutgoing', () => {
 
   /** The other system: answers an address starting with `/slow` after 40 ms and never answers `/never`. */
   async function open(): Promise<{ vitals: Vitals; url: string }> {
-    const vitals = new Vitals({ storage: memoryStorage() });
-    stop = recordOutgoing(vitals, { slowAfterMs: SLOW_AFTER_MS });
+    const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs: SLOW_AFTER_MS });
+    stop = recordOutgoing(vitals);
     server = createServer(({ url = '' }, response) => {
       if (!url.startsWith('/never')) {
         setTimeout(() => response.end('ok'), url.startsWith('/slow') ? 40 : 0);

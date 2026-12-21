@@ -1,12 +1,7 @@
 import type { Vitals } from '../Vitals.js';
-import { DEFAULT_SLOW_AFTER_MS, FAILED_JOB, JOB, SLOW_JOB } from './measurements.js';
+import { FAILED_JOB, JOB, SLOW_JOB } from './measurements.js';
 import { recordError } from './recordError.js';
 import { safely } from './safely.js';
-
-export interface JobRecorderOptions {
-  /** A job that takes longer than this counts as slow. */
-  readonly slowAfterMs?: number;
-}
 
 /** The fields used from BullMQ's `Job`; the job's data (`data`) is deliberately not read. */
 interface RunJob {
@@ -22,15 +17,15 @@ interface RunJob {
  * Hooks into a BullMQ worker's events: `worker.on('completed', jobs.completed).on('failed', jobs.failed)`.
  * Every failing attempt is also counted as an error.
  */
-export function recordJobs(
-  vitals: Vitals,
-  { slowAfterMs = DEFAULT_SLOW_AFTER_MS }: JobRecorderOptions = {},
-): { completed: (job: RunJob) => void; failed: (job: RunJob | undefined, error?: unknown) => void } {
+export function recordJobs(vitals: Vitals): {
+  completed: (job: RunJob) => void;
+  failed: (job: RunJob | undefined, error?: unknown) => void;
+} {
   /** Returns the duration; the time spent waiting in the queue is not counted. */
   const measure = (job: RunJob): number => {
     const duration = Math.max(0, (job.finishedOn ?? Date.now()) - (job.processedOn ?? Date.now()));
 
-    if (duration > slowAfterMs) {
+    if (duration > vitals.slowAfterMs) {
       vitals.record(SLOW_JOB, `${job.queueName}\n${job.name}`, duration);
     }
 

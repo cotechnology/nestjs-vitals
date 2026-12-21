@@ -1,11 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Vitals } from '../Vitals.js';
-import { DEFAULT_SLOW_AFTER_MS, SLOW_REQUEST, SLOW_USER_REQUEST, USER_REQUEST } from './measurements.js';
+import { SLOW_REQUEST, SLOW_USER_REQUEST, USER_REQUEST } from './measurements.js';
 import { safely } from './safely.js';
 
 export interface RequestRecorderOptions<Request> {
-  /** A request that takes longer than this counts as slow. */
-  readonly slowAfterMs?: number;
   /**
    * The id of the user who made the request; if it returns nothing, the request is recorded for no one. Called after
    * the request has finished.
@@ -16,7 +14,7 @@ export interface RequestRecorderOptions<Request> {
 /** Express middleware. It is added before the others; otherwise their time is not measured. */
 export function recordRequests<Request extends IncomingMessage>(
   vitals: Vitals,
-  { slowAfterMs = DEFAULT_SLOW_AFTER_MS, userOf }: RequestRecorderOptions<Request> = {},
+  { userOf }: RequestRecorderOptions<Request> = {},
 ): (request: Request, response: ServerResponse, next: () => void) => void {
   const measure = safely('A request', (request: Request, response: ServerResponse, startedAt: number) => {
     const route = routeOf(request);
@@ -28,7 +26,7 @@ export function recordRequests<Request extends IncomingMessage>(
     }
 
     const duration = performance.now() - startedAt;
-    const isSlow = duration > slowAfterMs;
+    const isSlow = duration > vitals.slowAfterMs;
 
     if (isSlow) {
       vitals.record(SLOW_REQUEST, `${request.method} ${route}`, duration);

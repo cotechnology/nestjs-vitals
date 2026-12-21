@@ -1,12 +1,7 @@
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import type { Vitals } from '../Vitals.js';
-import { DEFAULT_SLOW_AFTER_MS, SLOW_OUTGOING } from './measurements.js';
+import { SLOW_OUTGOING } from './measurements.js';
 import { safely } from './safely.js';
-
-export interface OutgoingRecorderOptions {
-  /** A request that takes longer than this counts as slow. */
-  readonly slowAfterMs?: number;
-}
 
 /** The fields used from the request Node's `fetch` (undici) publishes; headers and body are deliberately not read. */
 interface SentRequest {
@@ -25,10 +20,7 @@ const FAILED = 'undici:request:error';
  * Measures the requests the application sends to other systems with `fetch`; it does not touch `fetch`, it listens to
  * what Node itself publishes. The returned function stops listening; it is called when the application shuts down.
  */
-export function recordOutgoing(
-  vitals: Vitals,
-  { slowAfterMs = DEFAULT_SLOW_AFTER_MS }: OutgoingRecorderOptions = {},
-): () => void {
+export function recordOutgoing(vitals: Vitals): () => void {
   // Whether the request finishes or is cut short, the entry is removed on its own.
   const startedAt = new WeakMap<object, number>();
   const start = safely('An outgoing request', (message: unknown) => {
@@ -39,7 +31,7 @@ export function recordOutgoing(
     const started = startedAt.get(request);
     startedAt.delete(request);
 
-    if (started !== undefined && performance.now() - started > slowAfterMs) {
+    if (started !== undefined && performance.now() - started > vitals.slowAfterMs) {
       vitals.record(SLOW_OUTGOING, `${request.method} ${addressOf(request)}`, performance.now() - started);
     }
   });

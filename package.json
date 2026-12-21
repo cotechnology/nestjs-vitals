@@ -15,6 +15,7 @@
     "bullmq"
   ],
   "license": "MIT",
+  "author": "Cotech",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cotechnology/nestjs-vitals.git"

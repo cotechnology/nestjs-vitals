@@ -1,4 +1,5 @@
 import { RecordBuffer } from './RecordBuffer.js';
+import { DEFAULT_SLOW_AFTER_MS } from './recorders/measurements.js';
 import type { SeriesRow, TopOrder, TopRow, TotalsRow, VitalsStorage } from './VitalsStorage.js';
 import { firstBucket, type VitalsWindow, WINDOWS } from './windows.js';
 
@@ -6,6 +7,11 @@ export interface VitalsOptions {
   readonly storage: VitalsStorage;
   /** false: nothing is measured or stored; earlier measurements can still be read. */
   readonly enabled?: boolean;
+  /**
+   * A request, query, job or outgoing request that takes longer than this counts as slow. One value for all of them:
+   * the process that reads the measurements may not be the one that recorded them, and it shows this value.
+   */
+  readonly slowAfterMs?: number;
   readonly flushEveryMs?: number;
   /** The most distinct rows kept in memory between two writes; a new key beyond that is not counted. */
   readonly maxBufferedKeys?: number;
@@ -17,12 +23,14 @@ const DEFAULT_MAX_BUFFERED_KEYS = 5_000;
 export class Vitals {
   /** So the dashboard does not show an empty list as "all good" while measuring is off. */
   public readonly enabled: boolean;
+  public readonly slowAfterMs: number;
   private readonly buffer: RecordBuffer;
   private readonly storage: VitalsStorage;
 
   public constructor(options: VitalsOptions) {
     this.storage = options.storage;
     this.enabled = options.enabled ?? true;
+    this.slowAfterMs = options.slowAfterMs ?? DEFAULT_SLOW_AFTER_MS;
     this.buffer = new RecordBuffer(options.maxBufferedKeys ?? DEFAULT_MAX_BUFFERED_KEYS);
   }
 

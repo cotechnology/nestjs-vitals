@@ -1,5 +1,4 @@
 import {
-  DEFAULT_SLOW_AFTER_MS,
   ERROR,
   EVENT_LOOP_DELAY,
   FAILED_JOB,
@@ -157,7 +156,7 @@ export async function summarize(
 
   return {
     measuring: vitals.enabled,
-    slowAfterMs: DEFAULT_SLOW_AFTER_MS,
+    slowAfterMs: vitals.slowAfterMs,
     from: new Date(first * 1_000),
     slotSeconds: second - first,
     slots: buckets.map((bucket) => ({

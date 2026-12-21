@@ -77,14 +77,15 @@ describe('recordJobs', () => {
     expect(await read(vitals, FAILED_JOB)).toEqual([['exports', 2, 30]]);
   });
 
-  it('counts a job with an unknown start with zero duration and takes the threshold from its own option', async () => {
+  it('counts a job with an unknown start with zero duration and takes the threshold from the module option', async () => {
     vi.useFakeTimers({ now: STARTED });
-    const vitals = new Vitals({ storage: memoryStorage() });
-    const jobs = recordJobs(vitals, { slowAfterMs: 20 });
+    const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs: 20 });
+    const jobs = recordJobs(vitals);
     jobs.completed({ name: 'prepare', queueName: 'exports' });
+    jobs.completed(job(20, 'cleanup'));
     jobs.completed(job(21));
 
-    expect(await read(vitals, JOB)).toEqual([['exports', 2, 21]]);
+    expect(await read(vitals, JOB)).toEqual([['exports', 3, 21]]);
     expect(await read(vitals, SLOW_JOB)).toEqual([['exports\nprepare', 1, 21]]);
   });
 

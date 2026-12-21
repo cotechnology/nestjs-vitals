@@ -33,6 +33,18 @@ describe('recordQueries', () => {
     ).toEqual([{ file: 'test/recordQueries.spec.ts', sql: 'select 2', count: 1, max: 1_000.5 }]);
   });
 
+  it('takes the threshold from the module option; a query exactly at it is not slow', async () => {
+    const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs: 200 });
+    const recorder = recordQueries(vitals);
+    recorder.afterQuery({ query: 'select 1', executionTime: 200 });
+    recorder.afterQuery({ query: 'select 2', executionTime: 201 });
+    await vitals.flush();
+
+    expect(await vitals.top({ type: SLOW_QUERY, window: '1h', orderBy: 'count', limit: 10 })).toMatchObject([
+      { key: 'test/recordQueries.spec.ts\nselect 2', count: 1, max: 201 },
+    ]);
+  });
+
   it('counts a query whose list differs in length as one query and leaves single values alone', async () => {
     const queries = ['$2, $3', '$2,$3, $4'].map((list) => `select * from t where a = $1 and id in (${list})`);
 
