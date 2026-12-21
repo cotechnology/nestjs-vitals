@@ -4,7 +4,7 @@ import { postgresSchema, postgresStorage, Vitals } from '../src/index.js';
 import { describeStorage } from './storageContract.js';
 
 const SERVER_URL =
-  process.env.VITALS_TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5434/postgres';
+  process.env.VITALS_TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
 const DATABASE = 'nestjs_vitals_test';
 
 let pool: Pool;

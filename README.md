@@ -217,6 +217,16 @@ Implement the `VitalsStorage` interface (five methods: `store`, `top`, `series`,
 - The time a job waits in the queue is not measured, only the time it runs.
 - The request recorder and the dashboard need Express. Fastify is not supported yet.
 
+## Development
+
+```sh
+pnpm install
+docker compose up -d --wait   # PostgreSQL for the storage tests
+pnpm check
+```
+
+To use another PostgreSQL server, set `VITALS_TEST_DATABASE_URL`. The tests create and drop a database named `nestjs_vitals_test` on it.
+
 ## License
 
 MIT
