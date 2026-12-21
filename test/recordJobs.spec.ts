@@ -32,7 +32,7 @@ describe('recordJobs', () => {
     data: { secret: 'yazılmaz' },
   });
 
-  it('biten işi kuyruğuna sayar; yalnız 1 saniyeyi aşanı yavaş yazar', async () => {
+  it('counts a finished job for its queue; records as slow only the one over 1 second', async () => {
     const { vitals, jobs } = open();
     jobs.completed(job(1_000));
     jobs.completed(job(1_001));
@@ -46,7 +46,7 @@ describe('recordJobs', () => {
     expect(await read(vitals, FAILED_JOB)).toEqual([]);
   });
 
-  it('yeniden denenecek işi başarısız saymaz, süresini bugüne kadar ölçer', async () => {
+  it('does not count a job that will be retried as failed, and measures its duration up to now', async () => {
     const { vitals, jobs } = open();
     jobs.failed(job(null));
 
@@ -55,7 +55,7 @@ describe('recordJobs', () => {
     expect(await read(vitals, SLOW_JOB)).toEqual([['exports\nprepare', 1, 5_000]]);
   });
 
-  it('denemeleri tükenen işi başarısız sayar; hızlı bittiyse yavaş yazmaz', async () => {
+  it('counts a job that used up its attempts as failed; does not record it as slow if it ended quickly', async () => {
     const { vitals, jobs } = open();
     jobs.failed(job(30));
 
@@ -63,7 +63,7 @@ describe('recordJobs', () => {
     expect(await read(vitals, SLOW_JOB)).toEqual([]);
   });
 
-  it('hata veren her denemeyi hatalara sayar; iş bulunamasa da', async () => {
+  it('counts every failing attempt as an error, even when the job cannot be found', async () => {
     const { vitals, jobs } = open();
     const failure = () => new RangeError('kaynak yanıt vermedi');
     jobs.failed(job(null), failure());
@@ -77,7 +77,7 @@ describe('recordJobs', () => {
     expect(await read(vitals, FAILED_JOB)).toEqual([['exports', 2, 30]]);
   });
 
-  it('başlangıcı bilinmeyen işi sıfır süreyle sayar, eşiği kendi ayarından alır', async () => {
+  it('counts a job with an unknown start with zero duration and takes the threshold from its own option', async () => {
     vi.useFakeTimers({ now: STARTED });
     const vitals = new Vitals({ storage: memoryStorage() });
     const jobs = recordJobs(vitals, { slowAfterMs: 20 });
@@ -88,7 +88,7 @@ describe('recordJobs', () => {
     expect(await read(vitals, SLOW_JOB)).toEqual([['exports\nprepare', 1, 21]]);
   });
 
-  it('bulunamayan işi ve ölçerken çıkan hatayı işçiye yansıtmaz', async () => {
+  it('does not pass a job that cannot be found or an error raised while measuring on to the worker', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { vitals, jobs } = open();
     vi.spyOn(vitals, 'record').mockImplementation(() => {

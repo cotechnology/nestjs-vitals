@@ -3,18 +3,19 @@ import { EVENT_LOOP_DELAY } from './measurements.js';
 import { safely } from './safely.js';
 
 export interface EventLoopRecorderOptions {
-  /** Aynı yere yazan süreçleri ayırır (ör. `api`, `worker`). */
+  /** Tells apart processes that store to the same place (e.g. `api`, `worker`). */
   readonly name?: string;
-  /** Bu sürenin en uzun takılması tek ölçüm olarak yazılır. */
+  /** The longest stall within this interval is stored as a single measurement. */
   readonly everyMs?: number;
 }
 
-/** Takılma en çok bu kadar eksik ölçülür. */
+/** A stall is measured short by at most this much. */
 const RESOLUTION_MS = 20;
 
 /**
- * Sürecin ne kadar takıldığını ölçer: uzun bir hesap bitene kadar süreç başka hiçbir isteğe bakamaz (event loop
- * gecikmesi). Kısa aralıklı bir sayaç kurar ve ne kadar geç çalıştığına bakar. Dönen işlev ölçümü durdurur.
+ * Measures how long the process stalls: until a long computation finishes, the process cannot attend to any other
+ * request (event loop delay). It sets a short-interval timer and checks how late it runs. The returned function
+ * stops the measuring.
  */
 export function recordEventLoop(
   vitals: Vitals,
@@ -41,7 +42,7 @@ export function recordEventLoop(
     }),
     RESOLUTION_MS,
   );
-  // Yalnız bu sayaç kaldıysa süreç kapanabilsin.
+  // So the process can exit when only this timer is left.
   timer.unref();
 
   return () => clearInterval(timer);

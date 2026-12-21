@@ -1,16 +1,19 @@
 import type { Aggregate } from './VitalsStorage.js';
 import { bucketOf, SMALLEST_BUCKET, WINDOWS } from './windows.js';
 
-/** Binlerce değer taşıyan sorgu metni belleği ve tabloyu doldurmasın. */
+/** So a query text carrying thousands of values does not fill up the memory and the table. */
 const MAX_TEXT_LENGTH = 4_000;
 
 export interface BufferedRecords {
   readonly aggregates: readonly Aggregate[];
-  /** Bellekte yer kalmadığı için sayılmayan ölçümler. */
+  /** Measurements not counted because there was no room left in memory. */
   readonly dropped: number;
 }
 
-/** Ölçümleri yazılana kadar bellekte toplar. Aynı anahtar tek satırdır; bellek istek sayısıyla değil çeşitle büyür. */
+/**
+ * Collects measurements in memory until they are stored. The same key is a single row; memory grows with variety,
+ * not with the number of requests.
+ */
 export class RecordBuffer {
   private aggregates = new Map<string, Aggregate>();
   private dropped = 0;
@@ -18,7 +21,7 @@ export class RecordBuffer {
   public constructor(private readonly maxKeys: number) {}
 
   public add(type: string, key: string, value: number, now: number): void {
-    // Sonsuz ya da NaN, dilimin toplamını geri dönüşsüz bozar.
+    // Infinity or NaN would corrupt the bucket's sum beyond repair.
     if (!Number.isFinite(value)) {
       return;
     }
@@ -44,7 +47,7 @@ export class RecordBuffer {
     merge(this.aggregates, id, aggregate);
   }
 
-  /** Toplananları bütün sürelerin dilimlerine dağıtıp verir ve belleği boşaltır. */
+  /** Spreads what was collected over the buckets of every window, returns it and empties the memory. */
   public take(): BufferedRecords {
     const { aggregates, dropped } = this;
     this.aggregates = new Map();
@@ -64,7 +67,7 @@ export class RecordBuffer {
   }
 }
 
-/** PostgreSQL metinde \0 kabul etmez; yarım kalan emoji de yazılırken değişip iki anahtarı aynı yapar. */
+/** PostgreSQL does not accept \0 in text; a cut-off emoji also changes when stored and makes two keys the same. */
 function storable(text: string): string {
   return text.slice(0, MAX_TEXT_LENGTH).replaceAll('\0', '').toWellFormed();
 }

@@ -17,7 +17,7 @@ describe('Vitals', () => {
     vi.useRealTimers();
   });
 
-  it('ölçümleri toplar; yazılana kadar okunmaz', async () => {
+  it('collects measurements; they cannot be read until stored', async () => {
     vitals.record('slow_request', 'GET /recipes', 1_200);
     vitals.record('slow_request', 'GET /recipes', 4_000);
     expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
@@ -29,7 +29,7 @@ describe('Vitals', () => {
     ]);
   });
 
-  it('yazılan ölçümü ikinci kez yazmaz', async () => {
+  it('does not store a stored measurement a second time', async () => {
     vitals.record('exception', 'TypeError');
     await vitals.flush();
     await vitals.flush();
@@ -45,7 +45,7 @@ describe('Vitals', () => {
     ['24h', 23 * 60 + 35, 24 * 60 + 1],
     ['7d', 7 * 24 * 60 - 169, 7 * 24 * 60 + 1],
   ] as const)(
-    '%s seçilince yalnız o süredeki ölçüm görünür',
+    'shows only the measurement within that window when %s is picked',
     async (window, insideMinutes, outsideMinutes) => {
       vitals.record('slow_request', 'GET /recipes', 1_200);
       await vitals.flush();
@@ -59,7 +59,7 @@ describe('Vitals', () => {
     },
   );
 
-  it('yazma arasında dakika değişirse iki dilimi ayırır, uzun sürede birleştirir', async () => {
+  it('keeps two buckets apart when the minute changes between writes, and merges them in a long window', async () => {
     vitals.record('queue_done', 'mail', 10);
     vi.advanceTimersByTime(60_000);
     vitals.record('queue_done', 'mail', 20);
@@ -70,7 +70,7 @@ describe('Vitals', () => {
     expect((await vitals.series({ ...series, window: '7d' })).map(({ sum }) => sum)).toEqual([30]);
   });
 
-  it('sürenin 60 dilimini eskiden yeniye verir; şimdiki ölçüm sonuncudadır', async () => {
+  it('returns the 60 buckets of the window oldest first; the current measurement is in the last one', async () => {
     vitals.record('slow_request', 'GET /recipes', 1_200);
     await vitals.flush();
     const buckets = bucketsOf('24h', Date.now());
@@ -82,7 +82,7 @@ describe('Vitals', () => {
     ]);
   });
 
-  it('süresi dolanı siler, hâlâ seçilebilen süreyi bırakır', async () => {
+  it('deletes what has expired and keeps the window that can still be picked', async () => {
     vitals.record('slow_request', 'GET /recipes', 1_200);
     await vitals.flush();
     const recordedAt = Date.now();
@@ -91,7 +91,7 @@ describe('Vitals', () => {
     await vitals.trim();
     expect(await vitals.top({ ...QUERY, window: '24h' })).toHaveLength(1);
 
-    // Silindiği, saat geri alınınca da görünmemesinden anlaşılır.
+    // That it was deleted shows in it not appearing even when the clock is turned back.
     vi.setSystemTime(recordedAt);
     expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
 
@@ -101,7 +101,7 @@ describe('Vitals', () => {
     expect(await vitals.top({ ...QUERY, window: '7d' })).toEqual([]);
   });
 
-  it('bellek dolunca yeni anahtarı sayıp atar, bilineni toplamaya devam eder', async () => {
+  it('counts and drops a new key when memory is full, and keeps collecting the known one', async () => {
     vitals = new Vitals({ storage, maxBufferedKeys: 2 });
 
     for (const key of ['a', 'b', 'c', 'd', 'a']) {
@@ -118,7 +118,7 @@ describe('Vitals', () => {
     expect(await vitals.flush()).toBe(0);
   });
 
-  it('sayı olmayan ya da sonsuz süreyi saymaz', async () => {
+  it('does not count a duration that is not a number or is infinite', async () => {
     vitals.record('slow_request', 'GET /recipes', Number.NaN);
     vitals.record('slow_request', 'GET /recipes', Number.POSITIVE_INFINITY);
     await vitals.flush();
@@ -126,7 +126,7 @@ describe('Vitals', () => {
     expect(await vitals.top({ ...QUERY, window: '1h' })).toEqual([]);
   });
 
-  it('çok uzun anahtarı keser', async () => {
+  it('cuts a very long key short', async () => {
     vitals.record('slow_query', 'x'.repeat(4_001), 1);
     await vitals.flush();
 
@@ -134,7 +134,7 @@ describe('Vitals', () => {
     expect(row?.key).toHaveLength(4_000);
   });
 
-  it('kapalıyken ölçmez ama eski ölçümleri okur', async () => {
+  it('does not measure while off but reads earlier measurements', async () => {
     vitals.record('slow_request', 'GET /recipes', 1_200);
     await vitals.flush();
 

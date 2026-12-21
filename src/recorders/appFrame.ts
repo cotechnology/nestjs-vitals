@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 const OWN_FOLDER = import.meta.dirname.replace(/[\\/]recorders$/, '');
 
 export interface AppFrame {
-  /** Sürecin çalıştığı klasöre göre yol. */
+  /** Path relative to the folder the process runs in. */
   readonly file: string;
   readonly line: number;
 }
 
-/** Yığındaki ilk uygulama satırı; paketlerin, Node'un ve ölçümün kendi satırları atlanır. */
+/** The first application line in the stack; lines of packages, of Node and of the measuring itself are skipped. */
 export function appFrame(stack: string | undefined): AppFrame | null {
   for (const text of stack?.split('\n').slice(1) ?? []) {
     const [, location, line] = /(?:\(|at (?:async )?)([^()]+):(\d+):\d+\)?$/.exec(text) ?? [];

@@ -1,22 +1,25 @@
-/** Anahtar: `GET /orders/:id`. Değer: milisaniye. */
+/** Key: `GET /orders/:id`. Value: milliseconds. */
 export const SLOW_REQUEST = 'slow_request';
-/** Anahtar: kişinin numarası. Değer: milisaniye. */
+/** Key: the user's id. Value: milliseconds. */
 export const USER_REQUEST = 'user_request';
-/** Anahtar: kişinin numarası; yalnız yavaş istekleri. Değer: milisaniye. */
+/** Key: the user's id; only their slow requests. Value: milliseconds. */
 export const SLOW_USER_REQUEST = 'slow_user_request';
-/** Anahtarın ilk satırı sorguyu çalıştıran dosya (bulunamazsa boş), geri kalanı SQL. Değer: milisaniye. */
+/** The key's first line is the file that ran the query (empty if not found), the rest the SQL. Value: milliseconds. */
 export const SLOW_QUERY = 'slow_query';
-/** Anahtarın ilk satırı kuyruk, ikincisi işin adı. Değer: milisaniye. */
+/** The key's first line is the queue, the second the job's name. Value: milliseconds. */
 export const SLOW_JOB = 'slow_job';
-/** Biten iş. Anahtar: kuyruk. Değer: milisaniye. */
+/** A finished job. Key: the queue. Value: milliseconds. */
 export const JOB = 'job';
-/** Bütün denemeleri tükenen iş. Anahtar: kuyruk. Değer: son denemenin milisaniyesi. */
+/** A job that used up all its attempts. Key: the queue. Value: milliseconds of the last attempt. */
 export const FAILED_JOB = 'failed_job';
-/** Başka sisteme atılan istek. Anahtar: `GET https://api.example.com/orders/:id`. Değer: milisaniye. */
+/** A request sent to another system. Key: `GET https://api.example.com/orders/:id`. Value: milliseconds. */
 export const SLOW_OUTGOING = 'slow_outgoing';
-/** Beklenmeyen hata. Anahtarın ilk satırı hatanın adı, ikincisi fırladığı dosya ve satır (bulunamazsa boş). Değeri yoktur. */
+/**
+ * An unexpected error. The key's first line is the error's name, the second the file and line it was thrown from
+ * (empty if not found). It has no value.
+ */
 export const ERROR = 'error';
-/** Sürecin takılması. Anahtar: sürecin adı. Değer: ölçüm aralığındaki en uzun takılmanın milisaniyesi. */
+/** A stalled process. Key: the process name. Value: milliseconds of the longest stall in the measuring interval. */
 export const EVENT_LOOP_DELAY = 'event_loop_delay';
 
 export const DEFAULT_SLOW_AFTER_MS = 1_000;

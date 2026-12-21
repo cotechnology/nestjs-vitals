@@ -36,7 +36,7 @@ describe('VitalsModule', () => {
     return app.get(Vitals);
   }
 
-  it('ölçümleri belirlenen aralıkla yazar', async () => {
+  it('stores measurements at the configured interval', async () => {
     const vitals = await start();
     vitals.record('slow_request', 'GET /recipes', 1_200);
 
@@ -47,7 +47,7 @@ describe('VitalsModule', () => {
     expect(await vitals.top(QUERY)).toHaveLength(1);
   });
 
-  it('kapanırken bellekte kalanı yazar', async () => {
+  it('stores what is left in memory on shutdown', async () => {
     const vitals = await start();
     vitals.record('slow_request', 'GET /recipes', 1_200);
 
@@ -56,7 +56,7 @@ describe('VitalsModule', () => {
     expect(await vitals.top(QUERY)).toHaveLength(1);
   });
 
-  it('yazılamayınca bir kez uyarır, düzelince ölçmeye devam eder', async () => {
+  it('warns once when storing fails and keeps measuring once it recovers', async () => {
     const store = vi.spyOn(storage, 'store').mockRejectedValue(new Error('connection refused'));
     const vitals = await start();
 
@@ -76,7 +76,7 @@ describe('VitalsModule', () => {
     expect((await vitals.top(QUERY)).map(({ key }) => key)).toEqual(['sonra']);
   });
 
-  it('yavaş yazma sürerken ikincisini başlatmaz ve yeni ölçümü kaybetmez', async () => {
+  it('does not start a second write while a slow one is running, and does not lose the new measurement', async () => {
     const writes: (() => void)[] = [];
     const original = storage.store.bind(storage);
     const store = vi.spyOn(storage, 'store').mockImplementation(async (aggregates) => {
@@ -99,7 +99,7 @@ describe('VitalsModule', () => {
     expect(await vitals.top(QUERY)).toMatchObject([{ count: 2 }]);
   });
 
-  it('yazma sürerken kapanırsa o sırada ölçüleni de yazar', async () => {
+  it('also stores what was measured meanwhile when it shuts down during a write', async () => {
     const original = storage.store.bind(storage);
     vi.spyOn(storage, 'store').mockImplementation(async (aggregates) => {
       await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -117,7 +117,7 @@ describe('VitalsModule', () => {
     expect(await vitals.top(QUERY)).toMatchObject([{ count: 2 }]);
   });
 
-  it('veritabanı yanıt vermezse kapanışı üç saniyeden çok bekletmez', async () => {
+  it('does not hold shutdown up for more than three seconds when the database does not answer', async () => {
     vi.spyOn(storage, 'store').mockReturnValue(new Promise(() => undefined));
     const vitals = await start();
     vitals.record('slow_request', 'GET /recipes', 1_200);
@@ -131,7 +131,7 @@ describe('VitalsModule', () => {
     expect(closed).toHaveBeenCalled();
   });
 
-  it('bellek dolunca kaç ölçümün atıldığını loga yazar', async () => {
+  it('logs how many measurements were dropped when memory is full', async () => {
     const vitals = await start({ maxBufferedKeys: 1 });
     vitals.record('slow_request', 'a', 1);
     vitals.record('slow_request', 'b', 1);
@@ -140,7 +140,7 @@ describe('VitalsModule', () => {
     expect(warn).toHaveBeenCalledWith('1 measurements were dropped because the buffer was full');
   });
 
-  it('kapalıyken zamanlayıcı kurmaz, kapanırken de yazmaz', async () => {
+  it('sets no timer while off and stores nothing on shutdown either', async () => {
     const store = vi.spyOn(storage, 'store');
     const trim = vi.spyOn(storage, 'trim');
     const vitals = await start({ enabled: false });

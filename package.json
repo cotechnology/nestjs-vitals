@@ -1,9 +1,30 @@
 {
   "name": "nestjs-vitals",
-  "version": "0.0.1",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Shows where a NestJS application is slow: slow requests, queries, jobs and outgoing requests, errors and event loop delay. Stored in your own database, with a dashboard.",
+  "keywords": [
+    "nestjs",
+    "nest",
+    "performance",
+    "monitoring",
+    "metrics",
+    "slow-queries",
+    "dashboard",
+    "apm",
+    "typeorm",
+    "bullmq"
+  ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cotechnology/nestjs-vitals.git"
+  },
+  "homepage": "https://github.com/cotechnology/nestjs-vitals#readme",
+  "bugs": "https://github.com/cotechnology/nestjs-vitals/issues",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "exports": {
     "types": "./dist/index.d.ts",
     "default": "./dist/index.js"

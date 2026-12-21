@@ -3,7 +3,7 @@ import { Vitals, type VitalsOptions } from './Vitals.js';
 import { ConfigurableModuleClass, VITALS_OPTIONS } from './vitalsOptions.js';
 import { VitalsWriter } from './VitalsWriter.js';
 
-/** Kök modülde bir kez `forRoot` ya da `forRootAsync` ile kurulur. */
+/** Set up once in the root module with `forRoot` or `forRootAsync`. */
 @Global()
 @Module({
   providers: [

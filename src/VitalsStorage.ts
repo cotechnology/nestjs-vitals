@@ -1,14 +1,17 @@
-/** Bir dilimde aynı tür ve anahtarla ölçülenlerin özeti. Ortalama saklanmaz; toplam ve adetten hesaplanır. */
+/**
+ * The summary of what was measured in one bucket with the same type and key. The average is not stored; it is
+ * computed from the sum and the count.
+ */
 export interface Aggregate {
   readonly bucketSeconds: number;
-  /** Dilimin başı, epoch saniyesi. */
+  /** Start of the bucket, in epoch seconds. */
   readonly bucket: number;
   readonly type: string;
   readonly key: string;
   readonly count: number;
   readonly sum: number;
   readonly max: number;
-  /** Son ölçüm, epoch milisaniyesi. */
+  /** Last measurement, in epoch milliseconds. */
   readonly lastAt: number;
 }
 
@@ -16,7 +19,7 @@ export type TopOrder = 'count' | 'sum' | 'max' | 'average' | 'lastAt';
 
 export interface TopQuery {
   readonly bucketSeconds: number;
-  /** Bu dilim ve sonrası, epoch saniyesi. */
+  /** This bucket and later, in epoch seconds. */
   readonly from: number;
   readonly type: string;
   readonly orderBy: TopOrder;
@@ -57,28 +60,28 @@ export type TotalsRow = Omit<SeriesRow, 'key'>;
 
 export interface Expiry {
   readonly bucketSeconds: number;
-  /** Bundan eski dilimler silinir, epoch saniyesi. */
+  /** Buckets older than this are deleted, in epoch seconds. */
   readonly before: number;
 }
 
 /**
- * Özetlerin durduğu yer. Yeni bir veritabanı yalnız bunu uygular; `test/storageContract.ts` her uygulamada aynı
- * davranışı sınar.
+ * Where the summaries are kept. A new database only implements this; `test/storageContract.ts` tests the same
+ * behaviour on every implementation.
  */
 export interface VitalsStorage {
   /**
-   * Var olan dilimin üstüne ekler, yenisini açar. Aynı dilime birkaç süreç aynı anda yazabilir. Bir çağrıda aynı
-   * dilim, tür ve anahtar bir kez bulunur.
+   * Adds to an existing bucket, opens a new one otherwise. Several processes may write to the same bucket at the
+   * same time. Within one call the same bucket, type and key appear once.
    */
   store(aggregates: readonly Aggregate[]): Promise<void>;
 
-  /** Büyükten küçüğe; eşitlikte anahtara göre. */
+  /** Largest first; ties by key. */
   top(query: TopQuery): Promise<TopRow[]>;
 
-  /** Anahtara ve zamana göre sıralı; ölçüm olmayan dilim dönmez. */
+  /** Ordered by key and time; a bucket with no measurement is not returned. */
   series(query: SeriesQuery): Promise<SeriesRow[]>;
 
-  /** Bütün anahtarların dilim dilim toplamı, zamana göre sıralı; ölçüm olmayan dilim dönmez. */
+  /** The total of all keys bucket by bucket, ordered by time; a bucket with no measurement is not returned. */
   totals(query: TotalsQuery): Promise<TotalsRow[]>;
 
   trim(expiries: readonly Expiry[]): Promise<void>;

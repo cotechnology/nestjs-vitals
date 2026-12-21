@@ -1,8 +1,9 @@
 import { Logger } from '@nestjs/common';
 
 /**
- * Ölçücünün hatası ölçtüğü işe geçmez: yanıt kapanırken fırlayan hata süreci, sorgu biterken fırlayan ise sorguyu
- * düşürürdü. Aynı hata her istekte yinelenmesin diye bir kez yazılır.
+ * A recorder's error does not reach the work it measures: an error thrown while the response closes would bring down
+ * the process, and one thrown as a query finishes would fail the query. It is logged once so the same error does not
+ * repeat on every request.
  */
 export function safely<Input extends unknown[]>(name: string, measure: (...input: Input) => void) {
   let reported = false;

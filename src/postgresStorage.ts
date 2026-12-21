@@ -1,9 +1,9 @@
 import type { Aggregate, SeriesRow, TopOrder, TopRow, TotalsRow, VitalsStorage } from './VitalsStorage.js';
 
-/** Tabloyu uygulama kendi migration'ıyla kurar; yetki ve şema onun kararıdır. */
+/** The application creates the table with its own migration; privileges and schema are its decision. */
 export const postgresSchema = {
   up: [
-    // Anahtar uzun bir sorgu metni olabilir; indekse kendisi değil özeti girer.
+    // The key may be a long query text; its hash goes into the index, not the key itself.
     `create table vitals_aggregates (
        bucket_seconds integer not null,
        bucket timestamptz not null,
@@ -16,13 +16,13 @@ export const postgresSchema = {
        last_at timestamptz not null,
        primary key (bucket_seconds, type, bucket, key_hash)
      )`,
-    // Silme türe bakmaz.
+    // Deleting does not look at the type.
     'create index vitals_aggregates_expiry_index on vitals_aggregates (bucket_seconds, bucket)',
   ],
   down: ['drop table vitals_aggregates'],
 } as const;
 
-/** Parametre olamadığı için sıralama yalnız buradan seçilir. */
+/** It cannot be a parameter, so the ordering is picked only from here. */
 const ORDER_COLUMNS: Readonly<Record<TopOrder, string>> = {
   count: 'sum(count)',
   sum: 'sum(sum)',
@@ -33,8 +33,8 @@ const ORDER_COLUMNS: Readonly<Record<TopOrder, string>> = {
 
 export interface PostgresStorageOptions {
   /**
-   * Sorguyu çalıştırıp satırları döner. Bağlantıyı uygulama verir; paket sürücü, havuz ya da ORM seçmez.
-   * Ör. `(sql, values) => pool.query(sql, values).then(({ rows }) => rows)`
+   * Runs the query and returns the rows. The application provides the connection; the package picks no driver,
+   * pool or ORM. E.g. `(sql, values) => pool.query(sql, values).then(({ rows }) => rows)`
    */
   readonly query: (sql: string, values: unknown[]) => Promise<unknown>;
 }
@@ -42,7 +42,7 @@ export interface PostgresStorageOptions {
 export function postgresStorage({ query }: PostgresStorageOptions): VitalsStorage {
   return {
     async store(aggregates) {
-      // Süreçler satırları aynı sırayla kilitler; yoksa birbirini bekleyip biri hata alır (deadlock).
+      // Processes lock the rows in the same order; otherwise they wait on each other and one fails (deadlock).
       const rows = aggregates.toSorted(compareIdentity);
 
       await query(
@@ -69,7 +69,7 @@ export function postgresStorage({ query }: PostgresStorageOptions): VitalsStorag
     },
 
     async top({ bucketSeconds, from, type, orderBy, limit }) {
-      // Adetler sayı olarak döner; 2^53'e varmaz.
+      // Counts come back as numbers; they never reach 2^53.
       return (await query(
         `select key,
                 sum(count)::float8 as count,
@@ -110,7 +110,7 @@ export function postgresStorage({ query }: PostgresStorageOptions): VitalsStorag
     },
 
     async trim(expiries) {
-      // Süre başına ayrı sorgu: tek sorguda birleştirilince PostgreSQL indeks yerine bütün tabloyu okuyor.
+      // A separate query per window: merged into one, PostgreSQL reads the whole table instead of the index.
       for (const { bucketSeconds, before } of expiries) {
         await query('delete from vitals_aggregates where bucket_seconds = $1 and bucket < to_timestamp($2)', [
           bucketSeconds,

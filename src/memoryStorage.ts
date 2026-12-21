@@ -1,7 +1,7 @@
 import { combine } from './RecordBuffer.js';
 import type { Aggregate, TopRow, VitalsStorage } from './VitalsStorage.js';
 
-/** Testler ve denemek için: süreç kapanınca silinir, süreçler arasında paylaşılmaz. */
+/** For tests and for trying things out: gone when the process exits, not shared between processes. */
 export function memoryStorage(): VitalsStorage {
   let rows: Aggregate[] = [];
 

@@ -20,7 +20,7 @@ import {
 
 type RoutedRequest = IncomingMessage & { route?: { path: string }; user?: string };
 
-/** Eşik 20 ms'dir; gerçek saniye beklenmez. */
+/** The threshold is 20 ms; no real seconds are waited. */
 const SLOW_AFTER_MS = 20;
 
 describe('recordRequests', () => {
@@ -31,7 +31,7 @@ describe('recordRequests', () => {
     vi.restoreAllMocks();
   });
 
-  /** Express gibi: adres kalıbı, ara katmandan sonra isteğe yazılır. */
+  /** Like Express: the address pattern is written to the request after the middleware. */
   async function measure(
     handle: (request: RoutedRequest, response: ServerResponse) => void,
     options: RequestRecorderOptions<RoutedRequest> = {},
@@ -68,14 +68,14 @@ describe('recordRequests', () => {
     setTimeout(() => response.end(), milliseconds);
   };
 
-  it('yavaş isteği adresin kalıbıyla yazar; numara ve arama metni yazılmaz', async () => {
+  it('records a slow request with the pattern of its address; the number and the search text are not stored', async () => {
     const [row] = await read(await measure(answerAfter(40)), SLOW_REQUEST);
 
     expect(row).toMatchObject({ key: 'GET /orders/:id', count: 1 });
     expect(row?.max).toBeGreaterThan(SLOW_AFTER_MS);
   });
 
-  it('hızlı isteği yavaş saymaz ama kişiye yazar', async () => {
+  it('does not count a fast request as slow but records it for the user', async () => {
     const vitals = await measure(answerAfter(0), { slowAfterMs: 5_000, userOf: () => '7' });
 
     expect(await read(vitals, SLOW_REQUEST)).toEqual([]);
@@ -83,7 +83,7 @@ describe('recordRequests', () => {
     expect(await read(vitals, SLOW_USER_REQUEST)).toEqual([]);
   });
 
-  it('yavaş isteği, yaşayan kişiye de yazar; kişi bilinmiyorsa yazmaz', async () => {
+  it('also records a slow request for the user who experienced it; not when the user is unknown', async () => {
     const known = await measure(answerAfter(40), { userOf: () => '7' });
     expect(await read(known, SLOW_USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
     expect(await read(known, USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
@@ -94,7 +94,7 @@ describe('recordRequests', () => {
     expect(await read(unknown, SLOW_USER_REQUEST)).toEqual([]);
   });
 
-  it('kişiyi istek bittikten sonra okur; oturum ara katmandan sonra açılır', async () => {
+  it('reads the user after the request has finished; the session is opened after the middleware', async () => {
     const vitals = await measure(
       (request, response) => {
         request.user = '7';
@@ -106,7 +106,7 @@ describe('recordRequests', () => {
     expect(await read(vitals, USER_REQUEST)).toMatchObject([{ key: '7' }]);
   });
 
-  it('kişinin beklemekten vazgeçtiği isteği de yazar', async () => {
+  it('also records a request the user gave up waiting for', async () => {
     const vitals = await measure(
       (request) => {
         request.route = { path: '/reports' };
@@ -118,7 +118,7 @@ describe('recordRequests', () => {
     expect(await read(vitals, SLOW_REQUEST)).toMatchObject([{ key: 'GET /reports' }]);
   });
 
-  it('karşılığı olmayan adresi ve açık tutulan bağlantıyı yavaş saymaz', async () => {
+  it('does not count an address that matches nothing or a connection kept open as slow', async () => {
     const missing = await measure((_request, response) => void setTimeout(() => response.end(), 40));
     expect(await read(missing, SLOW_REQUEST)).toEqual([]);
     server.close();
@@ -130,7 +130,7 @@ describe('recordRequests', () => {
     expect(await read(stream, SLOW_REQUEST)).toEqual([]);
   });
 
-  it('ölçerken çıkan hata isteği ve süreci düşürmez, loga yazılır', async () => {
+  it('an error raised while measuring does not bring down the request or the process; it is logged', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const vitals = await measure(answerAfter(40), {
       userOf: () => {

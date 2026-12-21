@@ -4,18 +4,18 @@ import { firstBucket, type VitalsWindow, WINDOWS } from './windows.js';
 
 export interface VitalsOptions {
   readonly storage: VitalsStorage;
-  /** false: hiçbir şey ölçülmez ve yazılmaz; eski ölçümler yine okunur. */
+  /** false: nothing is measured or stored; earlier measurements can still be read. */
   readonly enabled?: boolean;
   readonly flushEveryMs?: number;
-  /** İki yazma arasında bellekte tutulan en çok farklı satır; aşan yeni anahtar sayılmaz. */
+  /** The most distinct rows kept in memory between two writes; a new key beyond that is not counted. */
   readonly maxBufferedKeys?: number;
 }
 
 const DEFAULT_MAX_BUFFERED_KEYS = 5_000;
 
-/** Ölçümün tek kapısı: ölçücüler `record` çağırır, ekran `top`, `series` ve `totals` okur. */
+/** The single door to measuring: recorders call `record`, the dashboard reads `top`, `series` and `totals`. */
 export class Vitals {
-  /** Ekran, ölçüm kapalıyken boş listeyi "sorun yok" diye göstermesin. */
+  /** So the dashboard does not show an empty list as "all good" while measuring is off. */
   public readonly enabled: boolean;
   private readonly buffer: RecordBuffer;
   private readonly storage: VitalsStorage;
@@ -26,7 +26,7 @@ export class Vitals {
     this.buffer = new RecordBuffer(options.maxBufferedKeys ?? DEFAULT_MAX_BUFFERED_KEYS);
   }
 
-  /** Yalnız belleğe yazar, beklemez. Süresi olmayan olayda (ör. hata sayısı) değer verilmez. */
+  /** Writes only to memory and does not wait. An event with no duration (e.g. an error count) takes no value. */
   public record(type: string, key: string, value = 0): void {
     if (this.enabled) {
       this.buffer.add(type, key, value, Date.now());
@@ -34,8 +34,8 @@ export class Vitals {
   }
 
   /**
-   * Bellektekileri yazar ve yer kalmadığı için sayılamayanların adedini döner. Yazma hata verirse o ölçümler
-   * kaybolur; yeniden denemek, veritabanı kapalıyken belleği büyütürdü.
+   * Stores what is in memory and returns how many could not be counted for lack of room. If the write fails,
+   * those measurements are lost; retrying would grow the memory while the database is down.
    */
   public async flush(): Promise<number> {
     const { aggregates, dropped } = this.buffer.take();
@@ -47,7 +47,7 @@ export class Vitals {
     return dropped;
   }
 
-  /** Süresi dolan dilimleri siler: 1 saatlik özetin dilimi 1 saat, 7 günlüğünki 7 gün durur. */
+  /** Deletes expired buckets: a bucket of the 1-hour summary is kept for 1 hour, one of the 7-day summary 7 days. */
   public trim(): Promise<void> {
     const now = Date.now();
 

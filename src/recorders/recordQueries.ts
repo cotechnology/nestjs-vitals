@@ -7,23 +7,23 @@ export interface QueryRecorderOptions {
   readonly slowAfterMs?: number;
 }
 
-/** TypeORM'un `AfterQueryEvent`'inden kullanılan alanlar; değerler (`parameters`) bilerek okunmaz. */
+/** The fields used from TypeORM's `AfterQueryEvent`; the values (`parameters`) are deliberately not read. */
 interface FinishedQuery {
   readonly query: string;
   readonly executionTime?: number;
 }
 
-/** async çağrılarda ORM'un kendi satırları uygulamanınkini 10 satırlık varsayılanın dışına iter. */
+/** In async calls the ORM's own lines push the application's line beyond the default of 10 lines. */
 const STACK_DEPTH = 50;
 
-/** TypeORM dinleyicisi: `dataSource.subscribers.push(recordQueries(vitals))`. */
+/** A TypeORM subscriber: `dataSource.subscribers.push(recordQueries(vitals))`. */
 export function recordQueries(
   vitals: Vitals,
   { slowAfterMs = DEFAULT_SLOW_AFTER_MS }: QueryRecorderOptions = {},
 ): { afterQuery: (event: FinishedQuery) => void } {
   return {
     afterQuery: safely('A query', ({ query, executionTime = 0 }) => {
-      // Ölçümün kendi yazması yavaşlarsa kendini ölçüp yükü artırmasın.
+      // If the measuring's own write slows down, it should not measure itself and add to the load.
       if (executionTime > slowAfterMs && !query.includes('vitals_aggregates')) {
         vitals.record(SLOW_QUERY, `${callerFile()}\n${withoutLists(query)}`, executionTime);
       }
@@ -31,12 +31,12 @@ export function recordQueries(
   };
 }
 
-/** `in ($1, $2, …)` kaç değerle çağrılırsa çağrılsın aynı sorgudur. */
+/** `in ($1, $2, …)` is the same query however many values it is called with. */
 function withoutLists(sql: string): string {
   return sql.trim().replace(/\$\d+(?:\s*,\s*\$\d+)+/g, '$…');
 }
 
-/** Sorguyu çalıştıran uygulama dosyası; satır numarası yazılmaz, çünkü her sürümde kayar. */
+/** The application file that ran the query; the line number is not stored because it shifts with every release. */
 function callerFile(): string {
   const depth = Error.stackTraceLimit;
   Error.stackTraceLimit = STACK_DEPTH;

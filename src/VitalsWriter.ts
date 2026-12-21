@@ -12,7 +12,7 @@ const DEFAULT_FLUSH_EVERY_MS = 5_000;
 const TRIM_EVERY_MS = 10 * 60_000;
 const SHUTDOWN_LIMIT_MS = 3_000;
 
-/** Bellektekileri aralıklarla yazar. Veritabanı kapalıyken uygulama etkilenmez. */
+/** Stores what is in memory at intervals. The application is not affected while the database is down. */
 @Injectable()
 export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly logger = new Logger('Vitals');
@@ -32,11 +32,11 @@ export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationSh
     }
 
     this.timer = setInterval(() => void this.write(), this.options.flushEveryMs ?? DEFAULT_FLUSH_EVERY_MS);
-    // Başka işi kalmayan komut, yalnız ölçüm için açık kalmasın.
+    // A command with nothing else left to do should not stay open just for measuring.
     this.timer.unref();
   }
 
-  /** Son ölçümler veritabanı bağlantısı kapanmadan yazılır; yanıt gelmezse kapanış bekletilmez. */
+  /** The last measurements are stored before the database connection closes; with no answer, shutdown does not wait. */
   public async beforeApplicationShutdown(): Promise<void> {
     if (!this.timer) {
       return;
@@ -46,7 +46,7 @@ export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationSh
     this.timer = undefined;
     await Promise.race([
       (async () => {
-        // Süren yazma, kendisi başladıktan sonra ölçülenleri içermez.
+        // A write in progress does not include what was measured after it started.
         await this.writing;
         await this.write();
       })(),
@@ -54,7 +54,7 @@ export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationSh
     ]);
   }
 
-  /** Önceki yazma sürüyorsa yenisi başlamaz; yavaş veritabanında bağlantılar yazmayla dolmasın. */
+  /** No new write starts while the previous one runs, so writes do not fill up the connections of a slow database. */
   private write(): Promise<void> {
     this.writing ??= this.flushAndTrim().finally(() => {
       this.writing = undefined;
@@ -81,7 +81,7 @@ export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationSh
         this.logger.log('Measurements are being stored again');
       }
     } catch (error) {
-      // Kesinti boyunca her denemede değil, başında bir kez yazılır.
+      // Logged once when the outage starts, not on every attempt during it.
       if (!this.failing) {
         this.failing = true;
         this.logger.warn(

@@ -7,7 +7,7 @@ describe('recordQueries', () => {
     const recorder = recordQueries(vitals);
 
     for (const event of events) {
-      // ORM gibi: olay, sorgu beklendikten sonra gelir.
+      // Like the ORM: the event comes after the query has been awaited.
       await Promise.resolve();
       recorder.afterQuery(event);
     }
@@ -23,7 +23,7 @@ describe('recordQueries', () => {
     }));
   }
 
-  it('bir saniyeyi aşan sorguyu çalıştıran dosyayla yazar', async () => {
+  it('records a query over one second with the file that ran it', async () => {
     expect(
       await keysOf(
         { query: 'select 1', executionTime: 1_000 },
@@ -33,7 +33,7 @@ describe('recordQueries', () => {
     ).toEqual([{ file: 'test/recordQueries.spec.ts', sql: 'select 2', count: 1, max: 1_000.5 }]);
   });
 
-  it('listesi farklı uzunlukta olan sorguyu tek sorgu sayar, tek değerlere dokunmaz', async () => {
+  it('counts a query whose list differs in length as one query and leaves single values alone', async () => {
     const queries = ['$2, $3', '$2,$3, $4'].map((list) => `select * from t where a = $1 and id in (${list})`);
 
     expect(await keysOf(...queries.map((query) => ({ query, executionTime: 2_000 })))).toMatchObject([
@@ -41,7 +41,7 @@ describe('recordQueries', () => {
     ]);
   });
 
-  it('ölçümün kendi sorgusunu ölçmez', async () => {
+  it('does not measure the query of the measuring itself', async () => {
     expect(await keysOf({ query: 'insert into vitals_aggregates …', executionTime: 9_000 })).toEqual([]);
   });
 });

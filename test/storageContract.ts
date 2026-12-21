@@ -19,16 +19,16 @@ function aggregate(values: Partial<Aggregate>): Aggregate {
 
 const TOP = { bucketSeconds: 60, from: NOON, type: 'slow_request', orderBy: 'max', limit: 10 } as const;
 
-/** Her saklama uygulamasının uyması gereken davranış. */
+/** The behaviour every storage implementation must follow. */
 export function describeStorage(name: string, open: () => Promise<VitalsStorage>): void {
-  describe(`saklama: ${name}`, () => {
+  describe(`storage: ${name}`, () => {
     let storage: VitalsStorage;
 
     beforeEach(async () => {
       storage = await open();
     });
 
-    it('ölçüm yokken boş döner', async () => {
+    it('returns empty when nothing was measured', async () => {
       expect(await storage.top(TOP)).toEqual([]);
       expect(await storage.series({ ...TOP, keys: ['GET /recipes'] })).toEqual([]);
       expect(await storage.totals(TOP)).toEqual([]);
@@ -37,7 +37,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       expect(await storage.top(TOP)).toEqual([]);
     });
 
-    it('aynı dilime sonradan yazılanı üstüne ekler', async () => {
+    it('adds what is stored later to the same bucket on top of it', async () => {
       await storage.store([aggregate({ count: 2, sum: 5_000, max: 4_000, lastAt: NOON * 1_000 + 9_000 })]);
       await storage.store([aggregate({ count: 1, sum: 1_000, max: 1_000, lastAt: NOON * 1_000 + 3_000 })]);
 
@@ -53,7 +53,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       ]);
     });
 
-    it('ortalamayı dilimlerin ortalamasından değil bütün ölçümlerden hesaplar', async () => {
+    it('computes the average from all measurements, not from the averages of the buckets', async () => {
       await storage.store([
         aggregate({ count: 9, sum: 900, max: 100 }),
         aggregate({ bucket: NOON + 60, count: 1, sum: 1_100, max: 1_100 }),
@@ -62,7 +62,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       expect(await storage.top(TOP)).toMatchObject([{ count: 10, average: 200 }]);
     });
 
-    it('yalnız istenen türü, süreyi ve dilimleri okur', async () => {
+    it('reads only the requested type, window and buckets', async () => {
       await storage.store([
         aggregate({ key: 'ilk dilim' }),
         aggregate({ key: 'eski', bucket: NOON - 60 }),
@@ -79,7 +79,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       ['max', ['uzun', 'yeni', 'sık']],
       ['average', ['uzun', 'yeni', 'sık']],
       ['lastAt', ['yeni', 'uzun', 'sık']],
-    ] as const)('%s sırasıyla büyükten küçüğe döner', async (orderBy, expected) => {
+    ] as const)('returns largest first when ordered by %s', async (orderBy, expected) => {
       await storage.store([
         aggregate({ key: 'sık', count: 10, sum: 2_000, max: 300, lastAt: 1_000 }),
         aggregate({ key: 'uzun', count: 2, sum: 9_000, max: 8_000, lastAt: 2_000 }),
@@ -89,20 +89,20 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       expect((await storage.top({ ...TOP, orderBy })).map(({ key }) => key)).toEqual(expected);
     });
 
-    it('eşit değerleri anahtara göre sıralar ve sınırı aşmaz', async () => {
+    it('orders equal values by key and does not exceed the limit', async () => {
       await storage.store(['b', 'C', 'a'].map((key) => aggregate({ key })));
 
       expect((await storage.top({ ...TOP, limit: 2 })).map(({ key }) => key)).toEqual(['C', 'a']);
     });
 
-    it('çok uzun, tırnaklı ve SQL içeren anahtarı olduğu gibi saklar', async () => {
+    it('stores a very long key with quotes and SQL in it as it is', async () => {
       const key = `select '"\\'; drop table vitals_aggregates; -- ${'ığüşöç €😀 '.repeat(400)}`;
       await storage.store([aggregate({ key, type: `o'tür` })]);
 
       expect(await storage.top({ ...TOP, type: `o'tür` })).toMatchObject([{ key }]);
     });
 
-    it('seride yalnız istenen anahtarları zaman sırasıyla verir', async () => {
+    it('returns only the requested keys in the series, in time order', async () => {
       await storage.store([
         aggregate({ key: 'mail', bucket: NOON + 120, count: 3, sum: 30, max: 20 }),
         aggregate({ key: 'mail', count: 1, sum: 5, max: 5 }),
@@ -117,7 +117,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       ]);
     });
 
-    it('toplamda anahtarları birleştirir; başka tür, süre ve eski dilim girmez', async () => {
+    it('merges the keys in the totals; another type, another window and old buckets are left out', async () => {
       await storage.store([
         aggregate({ key: 'b', bucket: NOON + 60, count: 4, sum: 40, max: 12 }),
         aggregate({ key: 'a', count: 1, sum: 5, max: 5 }),
@@ -133,7 +133,7 @@ export function describeStorage(name: string, open: () => Promise<VitalsStorage>
       ]);
     });
 
-    it('yalnız süresi dolan dilimi siler; sınırdaki dilim ve öbür süreler kalır', async () => {
+    it('deletes only the expired bucket; the bucket at the boundary and the other windows stay', async () => {
       await storage.store([
         aggregate({ key: 'dolan', bucket: NOON - 60 }),
         aggregate({ key: 'sınırdaki' }),

@@ -15,10 +15,10 @@ describe('recordError', () => {
     );
   };
   const open = () => new Vitals({ storage: memoryStorage() });
-  /** Aynı satırdan fırlar; mesajı her seferinde başkadır. */
+  /** Thrown from the same line; its message is different every time. */
   const broken = (message: string) => new TypeError(message);
 
-  it('hatayı adıyla ve fırladığı satırla sayar; mesajı yazmaz', async () => {
+  it('counts an error by its name and the line it was thrown from; does not store the message', async () => {
     const vitals = open();
     recordError(vitals, broken('kişi 41 bulunamadı'));
     recordError(vitals, broken('kişi 42 bulunamadı'));
@@ -28,7 +28,7 @@ describe('recordError', () => {
     expect(JSON.stringify(rows)).not.toContain('bulunamadı');
   });
 
-  it('başka satırdan fırlayan aynı adlı hata ayrı satırdır', async () => {
+  it('an error with the same name thrown from another line is a separate row', async () => {
     const vitals = open();
     recordError(vitals, broken('a'));
     recordError(vitals, new TypeError('b'));
@@ -36,7 +36,7 @@ describe('recordError', () => {
     expect(await read(vitals)).toHaveLength(2);
   });
 
-  it('yeri bulunamayan hatayı yalnız adıyla, hata olmayanı türüyle sayar', async () => {
+  it('counts an error whose location is not found by its name only, and a non-error by its type', async () => {
     const vitals = open();
     const packaged = new RangeError('paketten');
     packaged.stack = 'RangeError: paketten\n    at run (/app/node_modules/pg/lib/client.js:10:5)';
@@ -55,7 +55,7 @@ describe('recordError', () => {
     ]);
   });
 
-  it('çok uzun adı keser', async () => {
+  it('cuts a very long name short', async () => {
     const vitals = open();
     const error = new Error('uzun');
     error.name = 'A'.repeat(500);
@@ -65,7 +65,7 @@ describe('recordError', () => {
     expect(await read(vitals)).toEqual([[`${'A'.repeat(100)}\n`, 1]]);
   });
 
-  it('sayarken çıkan hatayı çağırana yansıtmaz', () => {
+  it('does not pass an error raised while counting on to the caller', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const vitals = open();
     vi.spyOn(vitals, 'record').mockImplementation(() => {

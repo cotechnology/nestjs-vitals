@@ -47,8 +47,8 @@ afterAll(async () => {
 
 describeStorage('PostgreSQL', openStorage);
 
-describe('PostgreSQL’e birkaç sürecin yazması', () => {
-  it('aynı anda ve ters sırayla yazılan dilimlerde kayıp ve kilitlenme olmaz', async () => {
+describe('several processes writing to PostgreSQL', () => {
+  it('loses nothing and does not deadlock when buckets are written at the same time and in reverse order', async () => {
     const storage = await openStorage();
     const processes = Array.from({ length: 8 }, () => new Vitals({ storage }));
     const keys = Array.from({ length: 200 }, (_, index) => `GET /${index}`);
@@ -73,10 +73,10 @@ describe('PostgreSQL’e birkaç sürecin yazması', () => {
     expect(new Set(rows.map(({ count }) => count))).toEqual(new Set([80]));
   });
 
-  it('PostgreSQL’in kabul etmediği karakter öbür ölçümlerin yazılmasını engellemez', async () => {
+  it('a character PostgreSQL does not accept does not keep the other measurements from being stored', async () => {
     const vitals = new Vitals({ storage: await openStorage() });
     vitals.record('slow_request', 'sıfır\0bayt', 1);
-    // İkisi de yazılırken aynı karaktere döner; tek satırda birleşmezse PostgreSQL bütün yazmayı reddeder.
+    // Both turn into the same character when stored; unless merged into one row, PostgreSQL rejects the whole write.
     vitals.record('slow_request', 'yarım \ud83d', 1);
     vitals.record('slow_request', 'yarım \ud83e', 1);
     await vitals.flush();

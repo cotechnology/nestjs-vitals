@@ -6,8 +6,9 @@ import { safely } from './safely.js';
 const NAME_LENGTH = 100;
 
 /**
- * Beklenmeyen hatayı sayar; uygulama kendi hata süzgecinden çağırır. Hatanın adı ile fırladığı dosya ve satır
- * yazılır. Mesajı yazılmaz; kayıt numarası ya da kişisel veri taşıyabilir ve her biri ayrı satır açardı.
+ * Counts an unexpected error; the application calls it from its own exception filter. The error's name and the file
+ * and line it was thrown from are stored. Its message is not; it may carry a record id or personal data, and each
+ * one would open a separate row.
  */
 export const recordError: (vitals: Vitals, error: unknown) => void = safely('An error', (vitals, error) => {
   const name = error instanceof Error ? error.name : typeof error;

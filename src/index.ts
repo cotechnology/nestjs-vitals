@@ -1,3 +1,5 @@
+export { dashboard, type DashboardOptions } from './dashboard/dashboard.js';
+export type { DashboardData, DashboardUser } from './dashboard/DashboardData.js';
 export { memoryStorage } from './memoryStorage.js';
 export { postgresSchema, postgresStorage, type PostgresStorageOptions } from './postgresStorage.js';
 export {
@@ -19,6 +21,17 @@ export { type JobRecorderOptions, recordJobs } from './recorders/recordJobs.js';
 export { type OutgoingRecorderOptions, recordOutgoing } from './recorders/recordOutgoing.js';
 export { type QueryRecorderOptions, recordQueries } from './recorders/recordQueries.js';
 export { recordRequests, type RequestRecorderOptions } from './recorders/recordRequests.js';
+export {
+  type ErrorSummary,
+  type ProcessSummary,
+  type QueueSummary,
+  type Slowness,
+  summarize,
+  type SummaryQuery,
+  type SummarySlot,
+  type UserSummary,
+  type VitalsSummary,
+} from './summarize.js';
 export { Vitals, type VitalsOptions } from './Vitals.js';
 export { VitalsModule } from './VitalsModule.js';
 export type {

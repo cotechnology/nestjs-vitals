@@ -4,11 +4,11 @@ import { DEFAULT_SLOW_AFTER_MS, SLOW_OUTGOING } from './measurements.js';
 import { safely } from './safely.js';
 
 export interface OutgoingRecorderOptions {
-  /** Bundan uzun süren istek yavaş sayılır. */
+  /** A request that takes longer than this counts as slow. */
   readonly slowAfterMs?: number;
 }
 
-/** Node'un `fetch`'inin (undici) yayımladığı istekten kullanılan alanlar; başlıklar ve gövde bilerek okunmaz. */
+/** The fields used from the request Node's `fetch` (undici) publishes; headers and body are deliberately not read. */
 interface SentRequest {
   readonly method: string;
   readonly origin: string;
@@ -16,20 +16,20 @@ interface SentRequest {
 }
 
 const STARTED = 'undici:request:create';
-/** Yanıtın tamamı geldi. */
+/** The whole response has arrived. */
 const FINISHED = 'undici:request:trailers';
-/** Bağlantı koptu ya da bekleyen vazgeçti (süre aşımı). */
+/** The connection dropped or the caller gave up waiting (timeout). */
 const FAILED = 'undici:request:error';
 
 /**
- * Uygulamanın `fetch` ile başka sistemlere attığı istekleri ölçer; `fetch`'e dokunmaz, Node'un kendi yayınını dinler.
- * Dönen işlev dinlemeyi bırakır; uygulama kapanırken çağrılır.
+ * Measures the requests the application sends to other systems with `fetch`; it does not touch `fetch`, it listens to
+ * what Node itself publishes. The returned function stops listening; it is called when the application shuts down.
  */
 export function recordOutgoing(
   vitals: Vitals,
   { slowAfterMs = DEFAULT_SLOW_AFTER_MS }: OutgoingRecorderOptions = {},
 ): () => void {
-  // İstek biterse de yarıda kalırsa da kayıt kendiliğinden silinir.
+  // Whether the request finishes or is cut short, the entry is removed on its own.
   const startedAt = new WeakMap<object, number>();
   const start = safely('An outgoing request', (message: unknown) => {
     startedAt.set(requestOf(message), performance.now());
@@ -62,8 +62,8 @@ function requestOf(message: unknown): SentRequest {
 const NUMBER_OR_UUID = /^(?:\d+|[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12})$/i;
 
 /**
- * Sunucu ve yol. Soru işaretinden sonrası yazılmaz; anahtar ve kişisel veri taşıyabilir. Numara ve UUID `:id` olur;
- * yoksa her kayıt ayrı satır açardı.
+ * Server and path. What follows the question mark is not stored; it may carry API keys and personal data. Numbers and
+ * UUIDs become `:id`; otherwise every record would open a separate row.
  */
 function addressOf({ origin, path }: SentRequest): string {
   const { origin: server, pathname } = new URL(path, origin);

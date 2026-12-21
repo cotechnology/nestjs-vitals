@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { memoryStorage, recordOutgoing, SLOW_OUTGOING, Vitals } from '../src/index.js';
 
-/** Eşik 20 ms'dir; gerçek saniye beklenmez. */
+/** The threshold is 20 ms; no real seconds are waited. */
 const SLOW_AFTER_MS = 20;
 
 describe('recordOutgoing', () => {
@@ -16,7 +16,7 @@ describe('recordOutgoing', () => {
     server.close();
   });
 
-  /** Karşı sistem: `/slow` ile başlayan adrese 40 ms sonra, `/never`'a hiç yanıt vermez. */
+  /** The other system: answers an address starting with `/slow` after 40 ms and never answers `/never`. */
   async function open(): Promise<{ vitals: Vitals; url: string }> {
     const vitals = new Vitals({ storage: memoryStorage() });
     stop = recordOutgoing(vitals, { slowAfterMs: SLOW_AFTER_MS });
@@ -38,7 +38,7 @@ describe('recordOutgoing', () => {
     );
   };
 
-  it('yavaş isteği sunucusu ve yoluyla yazar; numara, UUID ve soru işaretinden sonrası yazılmaz', async () => {
+  it('records a slow request with its server and path; numbers, UUIDs and what follows the question mark are not stored', async () => {
     const { vitals, url } = await open();
     await (
       await fetch(`${url}/slow/stores/15/items?key=gizli`, { headers: { 'x-api-key': 'gizli' } })
@@ -52,14 +52,14 @@ describe('recordOutgoing', () => {
     ]);
   });
 
-  it('hızlı isteği yazmaz', async () => {
+  it('does not record a fast request', async () => {
     const { vitals, url } = await open();
     await (await fetch(`${url}/quick`)).text();
 
     expect(await read(vitals)).toEqual([]);
   });
 
-  it('beklemekten vazgeçilen isteği de yazar; hemen reddedilen bağlantıyı yazmaz', async () => {
+  it('also records a request the caller gave up waiting for; does not record a connection refused right away', async () => {
     const { vitals, url } = await open();
     await expect(fetch(`${url}/never`, { signal: AbortSignal.timeout(40) })).rejects.toThrow();
     const closed = createServer();
@@ -71,7 +71,7 @@ describe('recordOutgoing', () => {
     expect(await read(vitals)).toEqual([[`GET ${url}/never`, 1]]);
   });
 
-  it('dinlemeyi bıraktıktan sonra yazmaz', async () => {
+  it('records nothing after it stops listening', async () => {
     const { vitals, url } = await open();
     stop();
     await (await fetch(`${url}/slow`)).text();
