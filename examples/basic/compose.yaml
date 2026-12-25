@@ -1,0 +1,48 @@
+# `docker compose up --build`, then open http://localhost:3000/sign-in/ada
+name: nestjs-vitals-example
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: examples/basic/Dockerfile
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      REDIS_URL: redis://redis:6379
+    ports:
+      # Only on this computer: the sign-in of the example asks for no password.
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/orders/1']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  traffic:
+    build:
+      context: ../..
+      dockerfile: examples/basic/Dockerfile
+    command: ['node', 'examples/basic/dist/traffic.js']
+    environment:
+      APP_URL: http://app:3000
+    depends_on:
+      app: { condition: service_healthy }
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: postgres
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 5s
+      retries: 20

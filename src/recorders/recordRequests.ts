@@ -1,12 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Vitals } from '../Vitals.js';
-import { SLOW_REQUEST, SLOW_USER_REQUEST, USER_REQUEST } from './measurements.js';
+import { ALL_REQUESTS, REQUEST, SLOW_REQUEST, SLOW_USER_REQUEST, USER_REQUEST } from './measurements.js';
 import { safely } from './safely.js';
 
 export interface RequestRecorderOptions<Request> {
   /**
-   * The id of the user who made the request; if it returns nothing, the request is recorded for no one. Called after
-   * the request has finished.
+   * The id of the user who made the request; if it returns nothing, the request is counted in the total but for no
+   * user. Called after the request has finished.
    */
   readonly userOf?: (request: Request) => string | undefined;
 }
@@ -27,6 +27,7 @@ export function recordRequests<Request extends IncomingMessage>(
 
     const duration = performance.now() - startedAt;
     const isSlow = duration > vitals.slowAfterMs;
+    vitals.record(REQUEST, ALL_REQUESTS, duration);
 
     if (isSlow) {
       vitals.record(SLOW_REQUEST, `${request.method} ${route}`, duration);
@@ -44,6 +45,10 @@ export function recordRequests<Request extends IncomingMessage>(
     }
   });
 
+  if (!vitals.enabled) {
+    return (_request, _response, next) => next();
+  }
+
   return (request, response, next) => {
     const startedAt = performance.now();
     // Not `finish`: the request of a user who gave up waiting and closed the page is slow too.
@@ -53,13 +58,19 @@ export function recordRequests<Request extends IncomingMessage>(
 }
 
 /**
+ * With a global prefix, NestJS answers an address that matches nothing from a route of its own. The pattern of a
+ * controller always starts with a slash.
+ */
+const NEST_NOT_FOUND = '*path';
+
+/**
  * The pattern of the address (`/orders/:id`), not the real one: records do not each become a row, and personal data
  * in the address is not stored.
  */
 function routeOf(request: IncomingMessage): string | undefined {
   const { route } = request as { route?: { path?: unknown } };
 
-  return typeof route?.path === 'string' ? route.path : undefined;
+  return typeof route?.path === 'string' && route.path !== NEST_NOT_FOUND ? route.path : undefined;
 }
 
 /**

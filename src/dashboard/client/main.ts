@@ -6,7 +6,7 @@ import { cards, ORDERS, tabs, type View, WINDOWS } from './render.js';
 /** Does not refresh in a background tab. */
 const REFRESH_MS = 60_000;
 const NOTE =
-  'Each list shows at most 10 rows. “All” counts requests made by signed-in users. A failed job is one that used up all its attempts. Query values, job data and error messages are never stored. This page refreshes every minute.';
+  'Each list shows at most 10 rows. “All” counts every request that matched a route. A failed job is one that used up all its attempts. Values in queries, job data and error messages are never stored. This page refreshes every minute.';
 
 const app = document.querySelector<HTMLElement>('#app');
 const search = new URLSearchParams(location.search);
@@ -23,6 +23,7 @@ const view: View = {
 };
 let data: DashboardData | null = null;
 let failed = false;
+let refused = false;
 let loadedAt = 0;
 
 function draw(): void {
@@ -60,7 +61,9 @@ function draw(): void {
         h(
           'p',
           { className: 'notice is-danger', role: 'alert' },
-          'Could not load the measurements. Retrying…',
+          refused
+            ? 'You are not allowed to see the measurements.'
+            : 'Could not load the measurements. Retrying…',
         ),
       data?.measuring === false &&
         h('p', { className: 'notice' }, 'Measuring is turned off. What you see was recorded before that.'),
@@ -77,6 +80,13 @@ async function load(): Promise<void> {
     const response = await fetch(`data?window=${view.window}&order=${view.order}`, {
       headers: { accept: 'application/json' },
     });
+
+    refused = response.status === 401 || response.status === 403;
+
+    if (refused) {
+      // The viewer may have been signed out while the page was open; what is on the screen goes too.
+      data = null;
+    }
 
     if (!response.ok) {
       throw new Error(String(response.status));

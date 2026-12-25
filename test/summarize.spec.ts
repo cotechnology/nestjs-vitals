@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryStorage, summarize, Vitals } from '../src/index.js';
+import { ALL_REQUESTS, memoryStorage, REQUEST, summarize, Vitals } from '../src/index.js';
 
 const NOW = Date.UTC(2026, 11, 18, 10, 30, 20);
 
@@ -135,7 +135,7 @@ describe('summarize', () => {
     expect(processes[0]?.delays.at(-1)).toBe(480);
   });
 
-  it('returns users with their request counts and those who experienced slowness separately; requests are counted into slots', async () => {
+  it('returns users with their request counts and those who experienced slowness separately', async () => {
     record('user_request', '7', 5);
     record('user_request', '9', 5, 5, 5);
     record('slow_user_request', '7', 1_500);
@@ -146,7 +146,18 @@ describe('summarize', () => {
       { id: '7', requests: 1 },
     ]);
     expect(slowUsers).toEqual([{ id: '7', requests: 1 }]);
-    expect(slots.at(-1)?.requests).toBe(4);
+    // The total does not come from the users.
+    expect(slots.at(-1)?.requests).toBe(0);
+  });
+
+  it('counts all requests into slots; the slow ones are among them, signed in or not', async () => {
+    record(REQUEST, ALL_REQUESTS, 5, 5, 1_500);
+    record('slow_request', 'GET /a', 1_500);
+    record('user_request', '7', 5);
+    const { slots } = await read();
+
+    expect(slots.at(-1)).toEqual({ slowRequests: 1, longest: 1_500, requests: 3 });
+    expect(slots.at(-2)?.requests).toBe(0);
   });
 
   it('says so when measuring is off', async () => {

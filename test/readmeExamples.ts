@@ -8,6 +8,7 @@ import type { Pool } from 'pg';
 import {
   dashboard,
   memoryStorage,
+  normalizeSql,
   postgresSchema,
   postgresStorage,
   recordError,
@@ -84,7 +85,12 @@ export function record(app: App, dataSource: DataSource, worker: Worker, excepti
 
   recordError(vitals, exception);
 
-  return [recordOutgoing(vitals), recordEventLoop(vitals, { name: 'api', everyMs: 5_000 })];
+  const stopOutgoing = recordOutgoing(vitals, {
+    ignore: [/^https:\/\/internal\.example\.com\//, /\/health$/],
+    normalizePath: (path, _origin) => path.replace(/^\/users\/[^/]+/, '/users/:name'),
+  });
+
+  return [stopOutgoing, recordEventLoop(vitals, { name: 'api', everyMs: 5_000 })];
 }
 
 export function show(app: App): void {
@@ -105,7 +111,7 @@ export async function read(vitals: Vitals, sql: string, durationMs: number): Pro
   const slowest = await vitals.top({ type: 'slow_report', window: '24h', orderBy: 'max', limit: 10 });
 
   if (durationMs > vitals.slowAfterMs) {
-    vitals.record(SLOW_QUERY, `src/orders/OrderRepository.ts\n${sql}`, durationMs);
+    vitals.record(SLOW_QUERY, `src/orders/OrderRepository.ts\n${normalizeSql(sql)}`, durationMs);
   }
 
   return summary.slowRequests.length + slowest.length;

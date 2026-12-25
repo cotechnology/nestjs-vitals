@@ -3,6 +3,7 @@ import {
   EVENT_LOOP_DELAY,
   FAILED_JOB,
   JOB,
+  REQUEST,
   SLOW_JOB,
   SLOW_OUTGOING,
   SLOW_QUERY,
@@ -36,7 +37,7 @@ export interface SummarySlot {
   readonly slowRequests: number;
   /** Milliseconds of the longest request; null if there was no slow request. */
   readonly longest: number | null;
-  /** Requests made by users. */
+  /** All requests that matched a route, signed in or not; the slow ones are among them. */
   readonly requests: number;
 }
 
@@ -142,7 +143,7 @@ export async function summarize(
     (await top(type)).map(({ key, count }) => ({ id: key, requests: count }));
 
   const slow = new Map((await vitals.totals({ type: SLOW_REQUEST, window })).map((row) => [row.bucket, row]));
-  const all = new Map((await vitals.totals({ type: USER_REQUEST, window })).map((row) => [row.bucket, row]));
+  const all = new Map((await vitals.totals({ type: REQUEST, window })).map((row) => [row.bucket, row]));
   const [finished, failed] = [
     await top(JOB, 'count', QUEUE_LIMIT),
     await top(FAILED_JOB, 'count', QUEUE_LIMIT),

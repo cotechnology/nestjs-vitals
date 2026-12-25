@@ -1,6 +1,12 @@
-/** Key: `GET /orders/:id`. Value: milliseconds. */
+/**
+ * Every request that matched a route, signed in or not. The key is always `ALL_REQUESTS`: the total costs one row per
+ * slot however many routes and users there are. Value: milliseconds.
+ */
+export const REQUEST = 'request';
+export const ALL_REQUESTS = 'all';
+/** The slow ones among `REQUEST`. Key: `GET /orders/:id`. Value: milliseconds. */
 export const SLOW_REQUEST = 'slow_request';
-/** Key: the user's id. Value: milliseconds. */
+/** The ones among `REQUEST` whose user is known. Key: the user's id. Value: milliseconds. */
 export const USER_REQUEST = 'user_request';
 /** Key: the user's id; only their slow requests. Value: milliseconds. */
 export const SLOW_USER_REQUEST = 'slow_user_request';

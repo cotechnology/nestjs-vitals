@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   type OnApplicationBootstrap,
+  type OnApplicationShutdown,
 } from '@nestjs/common';
 import { Vitals, type VitalsOptions } from './Vitals.js';
 import { VITALS_OPTIONS } from './vitalsOptions.js';
@@ -14,12 +15,15 @@ const SHUTDOWN_LIMIT_MS = 3_000;
 
 /** Stores what is in memory at intervals. The application is not affected while the database is down. */
 @Injectable()
-export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationShutdown {
+export class VitalsWriter
+  implements OnApplicationBootstrap, BeforeApplicationShutdown, OnApplicationShutdown
+{
   private readonly logger = new Logger('Vitals');
   private timer?: NodeJS.Timeout;
   private writing?: Promise<void>;
   private failing = false;
   private trimmedAt = 0;
+  private stopped = false;
 
   public constructor(
     @Inject(Vitals) private readonly vitals: Vitals,
@@ -44,6 +48,22 @@ export class VitalsWriter implements OnApplicationBootstrap, BeforeApplicationSh
 
     clearInterval(this.timer);
     this.timer = undefined;
+    this.stopped = true;
+    await this.writeWithinLimit();
+  }
+
+  /**
+   * The HTTP server closes after the step above, so the requests that were still running finish only now. The database
+   * connection may be closed by then; what could be stored has already been stored.
+   */
+  public async onApplicationShutdown(): Promise<void> {
+    // A write still pending means the database does not answer; it was waited for once.
+    if (this.stopped && !this.writing) {
+      await this.writeWithinLimit();
+    }
+  }
+
+  private async writeWithinLimit(): Promise<void> {
     await Promise.race([
       (async () => {
         // A write in progress does not include what was measured after it started.

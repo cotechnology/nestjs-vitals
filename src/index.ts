@@ -3,11 +3,13 @@ export type { DashboardData, DashboardUser } from './dashboard/DashboardData.js'
 export { memoryStorage } from './memoryStorage.js';
 export { postgresSchema, postgresStorage, type PostgresStorageOptions } from './postgresStorage.js';
 export {
+  ALL_REQUESTS,
   DEFAULT_SLOW_AFTER_MS,
   ERROR,
   EVENT_LOOP_DELAY,
   FAILED_JOB,
   JOB,
+  REQUEST,
   SLOW_JOB,
   SLOW_OUTGOING,
   SLOW_QUERY,
@@ -15,10 +17,11 @@ export {
   SLOW_USER_REQUEST,
   USER_REQUEST,
 } from './recorders/measurements.js';
+export { normalizeSql } from './recorders/normalizeSql.js';
 export { recordError } from './recorders/recordError.js';
 export { type EventLoopRecorderOptions, recordEventLoop } from './recorders/recordEventLoop.js';
 export { recordJobs } from './recorders/recordJobs.js';
-export { recordOutgoing } from './recorders/recordOutgoing.js';
+export { type OutgoingRecorderOptions, recordOutgoing } from './recorders/recordOutgoing.js';
 export { recordQueries } from './recorders/recordQueries.js';
 export { recordRequests, type RequestRecorderOptions } from './recorders/recordRequests.js';
 export {

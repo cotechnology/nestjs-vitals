@@ -1,6 +1,7 @@
 import type { Vitals } from '../Vitals.js';
 import { appFrame } from './appFrame.js';
 import { SLOW_QUERY } from './measurements.js';
+import { normalizeSql } from './normalizeSql.js';
 import { safely } from './safely.js';
 
 /** The fields used from TypeORM's `AfterQueryEvent`; the values (`parameters`) are deliberately not read. */
@@ -18,15 +19,10 @@ export function recordQueries(vitals: Vitals): { afterQuery: (event: FinishedQue
     afterQuery: safely('A query', ({ query, executionTime = 0 }) => {
       // If the measuring's own write slows down, it should not measure itself and add to the load.
       if (executionTime > vitals.slowAfterMs && !query.includes('vitals_aggregates')) {
-        vitals.record(SLOW_QUERY, `${callerFile()}\n${withoutLists(query)}`, executionTime);
+        vitals.record(SLOW_QUERY, `${callerFile()}\n${normalizeSql(query)}`, executionTime);
       }
     }),
   };
-}
-
-/** `in ($1, $2, …)` is the same query however many values it is called with. */
-function withoutLists(sql: string): string {
-  return sql.trim().replace(/\$\d+(?:\s*,\s*\$\d+)+/g, '$…');
 }
 
 /** The application file that ran the query; the line number is not stored because it shifts with every release. */

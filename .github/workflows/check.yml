@@ -22,3 +22,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: docker compose up -d --wait
       - run: pnpm check
+  example:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build -d --wait
+        working-directory: examples/basic
+      - name: The dashboard is closed to a visitor and open to the administrator
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/vitals/data)" = 403
+          curl -sf -c cookies -o /dev/null http://localhost:3000/sign-in/ada
+          curl -sf -b cookies http://localhost:3000/vitals/data | grep -q '"measuring":true'
+  benchmark:
+    # Only that it still runs; a shared computer is no place to measure.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: docker compose up -d --wait
+      - run: pnpm bench
+        env:
+          BENCH_QUICK: '1'

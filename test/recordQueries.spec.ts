@@ -26,22 +26,22 @@ describe('recordQueries', () => {
   it('records a query over one second with the file that ran it', async () => {
     expect(
       await keysOf(
-        { query: 'select 1', executionTime: 1_000 },
-        { query: ' select 2 ', executionTime: 1_000.5 },
-        { query: 'select 3' },
+        { query: 'select a', executionTime: 1_000 },
+        { query: ' select b ', executionTime: 1_000.5 },
+        { query: 'select c' },
       ),
-    ).toEqual([{ file: 'test/recordQueries.spec.ts', sql: 'select 2', count: 1, max: 1_000.5 }]);
+    ).toEqual([{ file: 'test/recordQueries.spec.ts', sql: 'select b', count: 1, max: 1_000.5 }]);
   });
 
   it('takes the threshold from the module option; a query exactly at it is not slow', async () => {
     const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs: 200 });
     const recorder = recordQueries(vitals);
-    recorder.afterQuery({ query: 'select 1', executionTime: 200 });
-    recorder.afterQuery({ query: 'select 2', executionTime: 201 });
+    recorder.afterQuery({ query: 'select a', executionTime: 200 });
+    recorder.afterQuery({ query: 'select b', executionTime: 201 });
     await vitals.flush();
 
     expect(await vitals.top({ type: SLOW_QUERY, window: '1h', orderBy: 'count', limit: 10 })).toMatchObject([
-      { key: 'test/recordQueries.spec.ts\nselect 2', count: 1, max: 201 },
+      { key: 'test/recordQueries.spec.ts\nselect b', count: 1, max: 201 },
     ]);
   });
 

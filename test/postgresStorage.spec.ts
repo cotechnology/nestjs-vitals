@@ -1,23 +1,11 @@
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { postgresSchema, postgresStorage, Vitals } from '../src/index.js';
+import { postgresStorage, Vitals } from '../src/index.js';
 import { describeStorage } from './storageContract.js';
+import { createTestDatabase, type TestDatabase } from './testDatabase.js';
 
-const SERVER_URL =
-  process.env.VITALS_TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres';
-const DATABASE = 'nestjs_vitals_test';
-
+let database: TestDatabase;
 let pool: Pool;
-
-async function onServer(...statements: string[]): Promise<void> {
-  const server = new Pool({ connectionString: SERVER_URL, max: 1 });
-
-  for (const statement of statements) {
-    await server.query(statement);
-  }
-
-  await server.end();
-}
 
 async function openStorage() {
   await pool.query('truncate vitals_aggregates');
@@ -26,23 +14,13 @@ async function openStorage() {
 }
 
 beforeAll(async () => {
-  await onServer(`drop database if exists ${DATABASE} with (force)`, `create database ${DATABASE}`);
-  const url = new URL(SERVER_URL);
-  url.pathname = DATABASE;
-  pool = new Pool({ connectionString: url.href, max: 8 });
-
-  for (const statement of postgresSchema.up) {
-    await pool.query(statement);
-  }
+  database = await createTestDatabase('storage');
+  pool = new Pool({ connectionString: database.url, max: 8 });
 });
 
 afterAll(async () => {
-  for (const statement of postgresSchema.down) {
-    await pool.query(statement);
-  }
-
   await pool.end();
-  await onServer(`drop database ${DATABASE}`);
+  await database.drop();
 });
 
 describeStorage('PostgreSQL', openStorage);

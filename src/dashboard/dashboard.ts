@@ -11,11 +11,15 @@ import { styles } from './styles.js';
 
 export interface DashboardOptions<Request> {
   /**
-   * Who may see the dashboard. If omitted, the dashboard opens only while `NODE_ENV` is not `production`; in
-   * production it is closed to everyone. The measurements cover all users; in production it should be open to
-   * administrators only.
+   * Who may see the dashboard; only `true` opens it. If omitted, the dashboard is closed to everyone, in every
+   * environment. The measurements cover all users; it should be open to administrators only.
    */
   readonly authorize?: (request: Request) => boolean | Promise<boolean>;
+  /**
+   * Opens the dashboard to everyone while `NODE_ENV` is exactly `development`; a server where it was forgotten stays
+   * closed. Not looked at when `authorize` is given.
+   */
+  readonly openInDevelopment?: boolean;
   /** Names for the user ids. If omitted, the id is shown; a user that is not returned drops off the list. */
   readonly users?: (
     ids: readonly string[],
@@ -32,12 +36,15 @@ const SCRIPT = 'text/javascript; charset=utf-8';
  */
 export function dashboard<Request extends IncomingMessage>(
   vitals: Vitals,
-  { authorize, users, title = 'Vitals' }: DashboardOptions<Request> = {},
+  { authorize, openInDevelopment = false, users, title = 'Vitals' }: DashboardOptions<Request> = {},
 ): (request: Request, response: ServerResponse, next: () => void) => void {
   const logger = new Logger('Vitals');
   const scripts = clientScripts();
-  const allowed = async (request: Request) =>
-    authorize ? await authorize(request) : process.env.NODE_ENV !== 'production';
+  const allowed = async (request: Request): Promise<boolean> =>
+    authorize
+      ? // Without types, a forgotten comparison may return an object; only `true` is a yes.
+        (await authorize(request)) === true
+      : openInDevelopment && process.env.NODE_ENV === 'development';
   const named = async (rows: readonly UserSummary[]): Promise<DashboardUser[]> => {
     if (!users) {
       return rows.map((row) => ({ ...row, name: row.id }));
@@ -119,13 +126,20 @@ export function dashboard<Request extends IncomingMessage>(
     }
   };
 
+  if (!authorize && !openInDevelopment) {
+    logger.warn('The dashboard is closed to everyone: no `authorize` was given');
+  }
+
   return (request, response, next) => {
     answer(request, response, next).catch((error: unknown) => {
       // The dashboard's error does not reach the application; the detail goes only to the log.
       logger.error(error instanceof Error ? error.message : String(error));
 
       if (!response.headersSent) {
-        response.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+        response.writeHead(500, {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'private, no-store',
+        });
       }
 
       response.end('Internal error');

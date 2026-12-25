@@ -82,14 +82,75 @@ describe('dashboard', () => {
     expect(seen.at(-1)).toBe('Bearer admin');
   });
 
-  it('is closed to everyone in production and open in development when not told who may see it', async () => {
+  it('is closed to everyone in every environment when not told who may see it, and says so once', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const get = await open();
 
-    vi.stubEnv('NODE_ENV', 'production');
-    expect((await get('')).status).toBe(403);
-    expect((await get('/data')).status).toBe(403);
+    for (const environment of ['production', 'development', 'test', undefined]) {
+      vi.stubEnv('NODE_ENV', environment);
+
+      for (const path of ['', '/data', '/styles.css']) {
+        const refused = await get(path);
+        expect([environment, path, refused.status, await refused.text()]).toEqual([
+          environment,
+          path,
+          403,
+          'Forbidden',
+        ]);
+      }
+    }
+
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'The dashboard is closed to everyone: no `authorize` was given',
+    );
+  });
+
+  it('opens in development only when asked to, and nowhere else', async () => {
+    const get = await open({ openInDevelopment: true });
+
+    for (const [environment, status] of [
+      ['development', 200],
+      ['production', 403],
+      ['staging', 403],
+      ['', 403],
+      [undefined, 403],
+    ] as const) {
+      vi.stubEnv('NODE_ENV', environment);
+      expect([environment, (await get('/data')).status]).toEqual([environment, status]);
+    }
+  });
+
+  it('asks `authorize` in development too when both are given', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    expect((await get('/data')).status).toBe(200);
+    const get = await open({ openInDevelopment: true, authorize: () => false });
+
+    expect((await get('/data')).status).toBe(403);
+  });
+
+  it.each([1, 'yes', {}, null, undefined, Promise.resolve({ id: '7' })])(
+    'takes only `true` as a yes, not %o',
+    async (answer) => {
+      const get = await open({ authorize: () => answer as boolean });
+
+      expect((await get('/data')).status).toBe(403);
+    },
+  );
+
+  it('does not read the measurements for a request that is refused or whose authorization fails', async () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const top = vi.spyOn(vitals, 'top');
+    const totals = vi.spyOn(vitals, 'totals');
+    const get = await open({
+      authorize: ({ headers }) =>
+        headers.authorization ? Promise.reject(new Error('session store is down')) : Promise.resolve(false),
+    });
+    const [refused, failed] = [await get('/data'), await get('/data', { headers: { authorization: 'x' } })];
+
+    expect([refused.status, await refused.text()]).toEqual([403, 'Forbidden']);
+    expect([failed.status, await failed.text()]).toEqual([500, 'Internal error']);
+    expect(failed.headers.get('cache-control')).toBe('private, no-store');
+    expect(top).not.toHaveBeenCalled();
+    expect(totals).not.toHaveBeenCalled();
   });
 
   it('applies the picked window and order to the data; user names come from the application and a user not found drops off', async () => {

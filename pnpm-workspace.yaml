@@ -1,0 +1,10 @@
+packages:
+  - examples/*
+
+# Install scripts do not run by default; a package that is allowed to is listed here with the reason.
+allowBuilds:
+  # An optional speed-up; BullMQ works without it.
+  msgpackr-extract: false
+
+# No version younger than a day is installed; most compromised packages are noticed within hours.
+minimumReleaseAgeStrict: true

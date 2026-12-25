@@ -9,8 +9,10 @@ import type { AddressInfo } from 'node:net';
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ALL_REQUESTS,
   memoryStorage,
   recordRequests,
+  REQUEST,
   type RequestRecorderOptions,
   SLOW_REQUEST,
   SLOW_USER_REQUEST,
@@ -24,10 +26,10 @@ type RoutedRequest = IncomingMessage & { route?: { path: string }; user?: string
 const SLOW_AFTER_MS = 20;
 
 describe('recordRequests', () => {
-  let server: Server;
+  let server: Server | undefined;
 
   afterEach(() => {
-    server.close();
+    server?.close();
     vi.restoreAllMocks();
   });
 
@@ -41,12 +43,13 @@ describe('recordRequests', () => {
     const vitals = new Vitals({ storage: memoryStorage(), slowAfterMs });
     const record = recordRequests<RoutedRequest>(vitals, options);
     const closed = Promise.withResolvers<void>();
-    server = createServer((request, response) => {
+    const listening = createServer((request, response) => {
       record(request, response, () => handle(request, response));
       response.once('close', () => closed.resolve());
     });
-    await new Promise<void>((resolve) => server.listen(0, resolve));
-    const call = send({ port: (server.address() as AddressInfo).port, path: '/orders/15?ad=Ayse' });
+    server = listening;
+    await new Promise<void>((resolve) => listening.listen(0, resolve));
+    const call = send({ port: (listening.address() as AddressInfo).port, path: '/orders/15?ad=Ayse' });
     call.on('response', (response) => response.resume());
     call.on('error', () => undefined);
     call.end();
@@ -88,11 +91,32 @@ describe('recordRequests', () => {
     const known = await measure(answerAfter(40), { userOf: () => '7' });
     expect(await read(known, SLOW_USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
     expect(await read(known, USER_REQUEST)).toMatchObject([{ key: '7', count: 1 }]);
-    server.close();
+    server?.close();
 
     const unknown = await measure(answerAfter(40), { userOf: () => undefined });
     expect(await read(unknown, SLOW_REQUEST)).toHaveLength(1);
     expect(await read(unknown, SLOW_USER_REQUEST)).toEqual([]);
+  });
+
+  it('counts every request in one row, whether or not it was slow and its user is known', async () => {
+    const fast = await measure(answerAfter(0), {}, undefined, 5_000);
+    expect(await read(fast, REQUEST)).toMatchObject([{ key: ALL_REQUESTS, count: 1 }]);
+    expect(await read(fast, USER_REQUEST)).toEqual([]);
+    server?.close();
+
+    const slow = await measure(answerAfter(40), { userOf: () => '7' });
+    const [all] = await read(slow, REQUEST);
+    const [slowOne] = await read(slow, SLOW_REQUEST);
+    expect(all).toMatchObject({ key: ALL_REQUESTS, count: 1, max: slowOne?.max });
+  });
+
+  it('passes the request on and does not touch its response while measuring is off', () => {
+    const vitals = new Vitals({ storage: memoryStorage(), enabled: false });
+    const [next, once] = [vi.fn(), vi.fn()];
+    recordRequests(vitals)({} as IncomingMessage, { once } as unknown as ServerResponse, next);
+
+    expect(next).toHaveBeenCalledExactlyOnceWith();
+    expect(once).not.toHaveBeenCalled();
   });
 
   it('reads the user after the request has finished; the session is opened after the middleware', async () => {
@@ -122,13 +146,15 @@ describe('recordRequests', () => {
   it('does not count an address that matches nothing or a connection kept open as slow', async () => {
     const missing = await measure((_request, response) => void setTimeout(() => response.end(), 40));
     expect(await read(missing, SLOW_REQUEST)).toEqual([]);
-    server.close();
+    expect(await read(missing, REQUEST)).toEqual([]);
+    server?.close();
 
     const stream = await measure((request, response) => {
       response.setHeader('content-type', 'text/event-stream');
       answerAfter(40)(request, response);
     });
     expect(await read(stream, SLOW_REQUEST)).toEqual([]);
+    expect(await read(stream, REQUEST)).toEqual([]);
   });
 
   it('an error raised while measuring does not bring down the request or the process; it is logged', async () => {
@@ -141,5 +167,6 @@ describe('recordRequests', () => {
 
     expect(warn).toHaveBeenCalledExactlyOnceWith('A request could not be measured: beklenmeyen');
     expect(await read(vitals, SLOW_REQUEST)).toHaveLength(1);
+    expect(await read(vitals, REQUEST)).toHaveLength(1);
   });
 });
